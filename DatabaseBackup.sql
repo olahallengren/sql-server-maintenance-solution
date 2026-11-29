@@ -94,7 +94,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-09-12 15:02:38                                                               //--
+  --// Version: 2026-11-29 11:30:33                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -3138,7 +3138,7 @@ BEGIN
 
     SET @CurrentBackupType = @BackupType
 
-    IF (@Version >= 16.04265 AND @Version < 17) OR @Version >= 17.04065 OR (@EngineEdition = 8 AND @ProductUpdateType = 'Continuous')
+    IF (@Version >= 16.04325 AND @Version < 17) OR @Version >= 17.05065 OR (@EngineEdition = 8 AND @ProductUpdateType = 'Continuous')
     BEGIN
       SET @BackupInProgress = CASE WHEN EXISTS(SELECT * FROM sys.dm_exec_requests WHERE database_id = DB_ID(@CurrentDatabaseName) AND command = 'BACKUP DATABASE') THEN 1 ELSE 0 END
     END
