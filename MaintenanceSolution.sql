@@ -10,7 +10,7 @@ License: https://ola.hallengren.com/license.html
 
 GitHub: https://github.com/olahallengren/sql-server-maintenance-solution
 
-Version: 2026-11-29 11:30:33
+Version: 2026-11-29 21:03:54
 
 You can contact me by e-mail at ola@hallengren.com.
 
@@ -133,7 +133,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-11-29 11:30:33                                                               //--
+  --// Version: 2026-11-29 21:03:54                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -479,6 +479,7 @@ ALTER PROCEDURE [dbo].[DatabaseBackup]
 @ExpireDate datetime = NULL,
 @RetainDays int = NULL,
 @AllowNonCopyOnlyBackupsOnForwarder nvarchar(max) = 'N',
+@CacheAvailabilityGroupState nvarchar(max) = 'N',
 @StringDelimiter nvarchar(max) = ',',
 @DatabaseOrder nvarchar(max) = NULL,
 @DatabasesInParallel nvarchar(max) = 'N',
@@ -493,7 +494,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-11-29 11:30:33                                                               //--
+  --// Version: 2026-11-29 21:03:54                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -582,6 +583,7 @@ BEGIN
   DECLARE @CurrentAvailabilityGroupDatabaseReplicaSynchronizationState nvarchar(max)
   DECLARE @CurrentAvailabilityGroupDatabaseReplicaSynchronizationHealth nvarchar(max)
   DECLARE @CurrentAvailabilityGroupBackupPreference nvarchar(max)
+  DECLARE @CurrentAvailabilityGroupBackupPriority int
   DECLARE @CurrentSecondaryRoleAllowConnections nvarchar(max)
   DECLARE @CurrentDistributedAvailabilityGroup nvarchar(max)
   DECLARE @CurrentDistributedAvailabilityGroupReplicaID uniqueidentifier
@@ -656,6 +658,9 @@ BEGIN
   DECLARE @SelectedAvailabilityGroups TABLE (AvailabilityGroupName nvarchar(max),
                                              StartPosition int,
                                              Selected bit)
+
+  DECLARE @AvailabilityGroupState TABLE (AvailabilityGroupID uniqueidentifier NOT NULL PRIMARY KEY,
+                                         AvailabilityGroupRole nvarchar(60))
 
   DECLARE @CurrentBackupOutput bit
 
@@ -807,6 +812,7 @@ BEGIN
   INSERT INTO @Parameters ([Name], ValueDatetime) VALUES('@ExpireDate', @ExpireDate)
   INSERT INTO @Parameters ([Name], ValueInt) VALUES('@RetainDays', @RetainDays)
   INSERT INTO @Parameters ([Name], ValueNvarchar) VALUES('@AllowNonCopyOnlyBackupsOnForwarder', @AllowNonCopyOnlyBackupsOnForwarder)
+  INSERT INTO @Parameters ([Name], ValueNvarchar) VALUES('@CacheAvailabilityGroupState', @CacheAvailabilityGroupState)
   INSERT INTO @Parameters ([Name], ValueNvarchar) VALUES('@StringDelimiter', @StringDelimiter)
   INSERT INTO @Parameters ([Name], ValueNvarchar) VALUES('@DatabaseOrder', @DatabaseOrder)
   INSERT INTO @Parameters ([Name], ValueNvarchar) VALUES('@DatabasesInParallel', @DatabasesInParallel)
@@ -3026,6 +3032,14 @@ BEGIN
 
   ----------------------------------------------------------------------------------------------------
 
+  IF @CacheAvailabilityGroupState NOT IN('Y','N') OR @CacheAvailabilityGroupState IS NULL
+  BEGIN
+    INSERT INTO @Errors ([Message], Severity, [State])
+    VALUES('The value for the parameter @CacheAvailabilityGroupState is not supported. Supported values are ''Y'' and ''N''. See https://ola.hallengren.com/sql-server-backup.html#CacheAvailabilityGroupState.', 16, 1)
+  END
+
+  ----------------------------------------------------------------------------------------------------
+
   IF @StringDelimiter IS NULL OR LEN(@StringDelimiter) <> 1
   BEGIN
     INSERT INTO @Errors ([Message], Severity, [State])
@@ -3458,7 +3472,7 @@ BEGIN
       FROM sys.availability_replicas
       WHERE replica_id = @CurrentAvailabilityGroupReplicaID
 
-      IF @CurrentAvailabilityGroupReplicaID IS NULL AND @CurrentAvailabilityGroupID IS NULL AND @Version >= 16
+      IF @CurrentAvailabilityGroupReplicaID IS NULL AND @CurrentAvailabilityGroupID IS NULL AND @Version >= 16 AND @ContainedAvailabilityGroupID IS NOT NULL
       BEGIN
         SET @CurrentAvailabilityGroupID = @ContainedAvailabilityGroupID
 
@@ -3468,13 +3482,30 @@ BEGIN
         AND is_local = 1
       END
 
-      SELECT @CurrentSecondaryRoleAllowConnections = secondary_role_allow_connections_desc
+      SELECT @CurrentSecondaryRoleAllowConnections = secondary_role_allow_connections_desc,
+             @CurrentAvailabilityGroupBackupPriority = backup_priority
       FROM sys.availability_replicas
       WHERE replica_id = @CurrentAvailabilityGroupReplicaID
 
-      SELECT @CurrentAvailabilityGroupRole = role_desc
-      FROM sys.dm_hadr_availability_replica_states
-      WHERE replica_id = @CurrentAvailabilityGroupReplicaID
+      IF @CacheAvailabilityGroupState = 'Y' AND EXISTS (SELECT * FROM @AvailabilityGroupState WHERE AvailabilityGroupID = @CurrentAvailabilityGroupID)
+      BEGIN
+        SELECT @CurrentAvailabilityGroupRole = AvailabilityGroupRole
+        FROM @AvailabilityGroupState
+        WHERE AvailabilityGroupID = @CurrentAvailabilityGroupID
+      END
+      ELSE
+      IF @CurrentAvailabilityGroupReplicaID IS NOT NULL
+      BEGIN
+        SELECT @CurrentAvailabilityGroupRole = role_desc
+        FROM sys.dm_hadr_availability_replica_states
+        WHERE replica_id = @CurrentAvailabilityGroupReplicaID
+      END
+
+      IF @CacheAvailabilityGroupState = 'Y' AND @CurrentAvailabilityGroupID IS NOT NULL AND NOT EXISTS (SELECT * FROM @AvailabilityGroupState WHERE AvailabilityGroupID = @CurrentAvailabilityGroupID)
+      BEGIN
+        INSERT INTO @AvailabilityGroupState (AvailabilityGroupID, AvailabilityGroupRole)
+        VALUES(@CurrentAvailabilityGroupID, @CurrentAvailabilityGroupRole)
+      END
 
       SELECT @CurrentAvailabilityGroupDatabaseReplicaSynchronizationState = synchronization_state_desc,
              @CurrentAvailabilityGroupDatabaseReplicaSynchronizationHealth = synchronization_health_desc
@@ -3499,7 +3530,14 @@ BEGIN
 
     IF @IsHadrEnabled = 1 AND @CurrentAvailabilityGroup IS NOT NULL AND @EngineEdition = 3
     BEGIN
-      SELECT @CurrentIsPreferredBackupReplica = sys.fn_hadr_backup_is_preferred_replica(@CurrentDatabaseName)
+      IF @CurrentAvailabilityGroupBackupPreference = 'PRIMARY'
+      BEGIN
+        SET @CurrentIsPreferredBackupReplica = CASE WHEN @CurrentAvailabilityGroupRole = 'PRIMARY' AND @CurrentAvailabilityGroupBackupPriority > 0 THEN 1 ELSE 0 END
+      END
+      ELSE
+      BEGIN
+        SELECT @CurrentIsPreferredBackupReplica = sys.fn_hadr_backup_is_preferred_replica(@CurrentDatabaseName)
+      END
     END
 
     IF @IsHadrEnabled = 1 AND @CurrentAvailabilityGroup IS NOT NULL
@@ -3517,9 +3555,12 @@ BEGIN
       WHERE availability_groups.is_distributed = 1
       AND availability_groups_local.group_id = @CurrentAvailabilityGroupID
 
-      SELECT @CurrentDistributedAvailabilityGroupRole = dm_hadr_availability_replica_states.role_desc
-      FROM sys.dm_hadr_availability_replica_states dm_hadr_availability_replica_states
-      WHERE dm_hadr_availability_replica_states.replica_id = @CurrentDistributedAvailabilityGroupReplicaID
+      IF @CurrentDistributedAvailabilityGroupReplicaID IS NOT NULL
+      BEGIN
+        SELECT @CurrentDistributedAvailabilityGroupRole = dm_hadr_availability_replica_states.role_desc
+        FROM sys.dm_hadr_availability_replica_states dm_hadr_availability_replica_states
+        WHERE dm_hadr_availability_replica_states.replica_id = @CurrentDistributedAvailabilityGroupReplicaID
+      END
     END
 
     SELECT @CurrentDifferentialBaseLSN = differential_base_lsn
@@ -5064,6 +5105,7 @@ BEGIN
     SET @CurrentAvailabilityGroupDatabaseReplicaSynchronizationState = NULL
     SET @CurrentAvailabilityGroupDatabaseReplicaSynchronizationHealth = NULL
     SET @CurrentAvailabilityGroupBackupPreference = NULL
+    SET @CurrentAvailabilityGroupBackupPriority = NULL
     SET @CurrentSecondaryRoleAllowConnections = NULL
     SET @CurrentIsPreferredBackupReplica = NULL
     SET @CurrentDistributedAvailabilityGroup = NULL
@@ -5154,7 +5196,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-11-29 11:30:33                                                               //--
+  --// Version: 2026-11-29 21:03:54                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -7201,7 +7243,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-11-29 11:30:33                                                               //--
+  --// Version: 2026-11-29 21:03:54                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
