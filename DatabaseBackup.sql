@@ -95,7 +95,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-11-29 16:06:42                                                               //--
+  --// Version: 2026-11-29 21:03:54                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -184,6 +184,7 @@ BEGIN
   DECLARE @CurrentAvailabilityGroupDatabaseReplicaSynchronizationState nvarchar(max)
   DECLARE @CurrentAvailabilityGroupDatabaseReplicaSynchronizationHealth nvarchar(max)
   DECLARE @CurrentAvailabilityGroupBackupPreference nvarchar(max)
+  DECLARE @CurrentAvailabilityGroupBackupPriority int
   DECLARE @CurrentSecondaryRoleAllowConnections nvarchar(max)
   DECLARE @CurrentDistributedAvailabilityGroup nvarchar(max)
   DECLARE @CurrentDistributedAvailabilityGroupReplicaID uniqueidentifier
@@ -260,8 +261,7 @@ BEGIN
                                              Selected bit)
 
   DECLARE @AvailabilityGroupState TABLE (AvailabilityGroupID uniqueidentifier NOT NULL PRIMARY KEY,
-                                         AvailabilityGroupRole nvarchar(60),
-                                         PreferredBackupReplica bit)
+                                         AvailabilityGroupRole nvarchar(60))
 
   DECLARE @CurrentBackupOutput bit
 
@@ -3083,7 +3083,8 @@ BEGIN
         AND is_local = 1
       END
 
-      SELECT @CurrentSecondaryRoleAllowConnections = secondary_role_allow_connections_desc
+      SELECT @CurrentSecondaryRoleAllowConnections = secondary_role_allow_connections_desc,
+             @CurrentAvailabilityGroupBackupPriority = backup_priority
       FROM sys.availability_replicas
       WHERE replica_id = @CurrentAvailabilityGroupReplicaID
 
@@ -3099,6 +3100,12 @@ BEGIN
         SELECT @CurrentAvailabilityGroupRole = role_desc
         FROM sys.dm_hadr_availability_replica_states
         WHERE replica_id = @CurrentAvailabilityGroupReplicaID
+      END
+
+      IF @CacheAvailabilityGroupState = 'Y' AND @CurrentAvailabilityGroupID IS NOT NULL AND NOT EXISTS (SELECT * FROM @AvailabilityGroupState WHERE AvailabilityGroupID = @CurrentAvailabilityGroupID)
+      BEGIN
+        INSERT INTO @AvailabilityGroupState (AvailabilityGroupID, AvailabilityGroupRole)
+        VALUES(@CurrentAvailabilityGroupID, @CurrentAvailabilityGroupRole)
       END
 
       SELECT @CurrentAvailabilityGroupDatabaseReplicaSynchronizationState = synchronization_state_desc,
@@ -3124,22 +3131,14 @@ BEGIN
 
     IF @IsHadrEnabled = 1 AND @CurrentAvailabilityGroup IS NOT NULL AND @EngineEdition = 3
     BEGIN
-      IF @CacheAvailabilityGroupState = 'Y' AND EXISTS (SELECT * FROM @AvailabilityGroupState WHERE AvailabilityGroupID = @CurrentAvailabilityGroupID)
+      IF @CurrentAvailabilityGroupBackupPreference = 'PRIMARY'
       BEGIN
-        SELECT @CurrentIsPreferredBackupReplica = PreferredBackupReplica
-        FROM @AvailabilityGroupState
-        WHERE AvailabilityGroupID = @CurrentAvailabilityGroupID
+        SET @CurrentIsPreferredBackupReplica = CASE WHEN @CurrentAvailabilityGroupRole = 'PRIMARY' AND @CurrentAvailabilityGroupBackupPriority > 0 THEN 1 ELSE 0 END
       END
       ELSE
       BEGIN
         SELECT @CurrentIsPreferredBackupReplica = sys.fn_hadr_backup_is_preferred_replica(@CurrentDatabaseName)
       END
-    END
-
-    IF @CacheAvailabilityGroupState = 'Y' AND @CurrentAvailabilityGroupID IS NOT NULL AND NOT EXISTS (SELECT * FROM @AvailabilityGroupState WHERE AvailabilityGroupID = @CurrentAvailabilityGroupID)
-    BEGIN
-      INSERT INTO @AvailabilityGroupState (AvailabilityGroupID, AvailabilityGroupRole, PreferredBackupReplica)
-      VALUES(@CurrentAvailabilityGroupID, @CurrentAvailabilityGroupRole, @CurrentIsPreferredBackupReplica)
     END
 
     IF @IsHadrEnabled = 1 AND @CurrentAvailabilityGroup IS NOT NULL
@@ -4707,6 +4706,7 @@ BEGIN
     SET @CurrentAvailabilityGroupDatabaseReplicaSynchronizationState = NULL
     SET @CurrentAvailabilityGroupDatabaseReplicaSynchronizationHealth = NULL
     SET @CurrentAvailabilityGroupBackupPreference = NULL
+    SET @CurrentAvailabilityGroupBackupPriority = NULL
     SET @CurrentSecondaryRoleAllowConnections = NULL
     SET @CurrentIsPreferredBackupReplica = NULL
     SET @CurrentDistributedAvailabilityGroup = NULL
