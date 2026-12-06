@@ -9,7 +9,7 @@ License: https://ola.hallengren.com/license.html
 
 GitHub: https://github.com/olahallengren/sql-server-maintenance-solution
 
-Version: 2026-11-29 21:03:54
+Version: 2026-12-06 14:19:00
 
 You can contact me by e-mail at ola@hallengren.com.
 
@@ -88,7 +88,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-11-29 21:03:54                                                               //--
+  --// Version: 2026-12-06 14:19:00                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -380,6 +380,7 @@ ALTER PROCEDURE [dbo].[DatabaseIntegrityCheck]
 @TimeLimit int = NULL,
 @LockTimeout int = NULL,
 @LockMessageSeverity int = 16,
+@CacheAvailabilityGroupState nvarchar(max) = 'N',
 @StringDelimiter nvarchar(max) = ',',
 @DatabaseOrder nvarchar(max) = NULL,
 @DatabasesInParallel nvarchar(max) = 'N',
@@ -394,7 +395,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-11-29 21:03:54                                                               //--
+  --// Version: 2026-12-06 14:19:00                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -449,6 +450,7 @@ BEGIN
   DECLARE @CurrentAvailabilityGroupDatabaseReplicaSynchronizationState nvarchar(max)
   DECLARE @CurrentAvailabilityGroupDatabaseReplicaSynchronizationHealth nvarchar(max)
   DECLARE @CurrentAvailabilityGroupBackupPreference nvarchar(max)
+  DECLARE @CurrentAvailabilityGroupBackupPriority int
   DECLARE @CurrentSecondaryRoleAllowConnections nvarchar(max)
   DECLARE @CurrentIsPreferredBackupReplica bit
   DECLARE @CurrentDistributedAvailabilityGroup nvarchar(max)
@@ -549,6 +551,22 @@ BEGIN
 
   DECLARE @SelectedCheckCommands TABLE (CheckCommand nvarchar(max))
 
+  DECLARE @availability_groups TABLE (group_id uniqueidentifier PRIMARY KEY,
+                                      [name] nvarchar(128),
+                                      automated_backup_preference_desc nvarchar(60),
+                                      is_distributed bit)
+
+  DECLARE @availability_replicas TABLE (replica_id uniqueidentifier PRIMARY KEY,
+                                        group_id uniqueidentifier,
+                                        replica_server_name nvarchar(256),
+                                        secondary_role_allow_connections_desc nvarchar(60),
+                                        [backup_priority] int)
+
+  DECLARE @dm_hadr_availability_replica_states TABLE (replica_id uniqueidentifier PRIMARY KEY,
+                                                      group_id uniqueidentifier,
+                                                      is_local bit,
+                                                      role_desc nvarchar(60))
+
   DECLARE @Error int = 0
   DECLARE @ReturnCode int = 0
 
@@ -607,6 +625,7 @@ BEGIN
   INSERT INTO @Parameters ([Name], ValueInt) VALUES('@TimeLimit', @TimeLimit)
   INSERT INTO @Parameters ([Name], ValueInt) VALUES('@LockTimeout', @LockTimeout)
   INSERT INTO @Parameters ([Name], ValueInt) VALUES('@LockMessageSeverity', @LockMessageSeverity)
+  INSERT INTO @Parameters ([Name], ValueNvarchar) VALUES('@CacheAvailabilityGroupState', @CacheAvailabilityGroupState)
   INSERT INTO @Parameters ([Name], ValueNvarchar) VALUES('@StringDelimiter', @StringDelimiter)
   INSERT INTO @Parameters ([Name], ValueNvarchar) VALUES('@DatabaseOrder', @DatabaseOrder)
   INSERT INTO @Parameters ([Name], ValueNvarchar) VALUES('@DatabasesInParallel', @DatabasesInParallel)
@@ -745,6 +764,38 @@ BEGIN
   END
 
   ----------------------------------------------------------------------------------------------------
+  --// Cache availability group information                                                       //--
+  ----------------------------------------------------------------------------------------------------
+
+  IF @IsHadrEnabled = 1
+  BEGIN
+    INSERT INTO @availability_groups (group_id, [name], automated_backup_preference_desc, is_distributed)
+    SELECT group_id,
+           [name],
+           automated_backup_preference_desc,
+           is_distributed
+    FROM sys.availability_groups
+
+    INSERT INTO @availability_replicas (replica_id, group_id, replica_server_name, secondary_role_allow_connections_desc, [backup_priority])
+    SELECT replica_id,
+           group_id,
+           replica_server_name,
+           secondary_role_allow_connections_desc,
+           [backup_priority]
+    FROM sys.availability_replicas
+
+    IF @CacheAvailabilityGroupState = 'Y' OR @ContainedAvailabilityGroupID IS NOT NULL
+    BEGIN
+      INSERT INTO @dm_hadr_availability_replica_states (replica_id, group_id, is_local, role_desc)
+      SELECT replica_id,
+             group_id,
+             is_local,
+             role_desc
+      FROM sys.dm_hadr_availability_replica_states
+    END
+  END
+
+  ----------------------------------------------------------------------------------------------------
   --// Select databases                                                                           //--
   ----------------------------------------------------------------------------------------------------
 
@@ -806,15 +857,15 @@ BEGIN
   IF @IsHadrEnabled = 1
   BEGIN
     INSERT INTO @tmpAvailabilityGroups (AvailabilityGroupName)
-    SELECT name AS AvailabilityGroupName
-    FROM sys.availability_groups
+    SELECT [name] AS AvailabilityGroupName
+    FROM @availability_groups
 
     INSERT INTO @tmpDatabasesAvailabilityGroups (DatabaseName, AvailabilityGroupName)
     SELECT databases.name,
            availability_groups.name
     FROM sys.databases databases
-    INNER JOIN sys.availability_replicas availability_replicas ON databases.replica_id = availability_replicas.replica_id
-    INNER JOIN sys.availability_groups availability_groups ON availability_replicas.group_id = availability_groups.group_id
+    INNER JOIN @availability_replicas availability_replicas ON databases.replica_id = availability_replicas.replica_id
+    INNER JOIN @availability_groups availability_groups ON availability_replicas.group_id = availability_groups.group_id
   END
 
   INSERT INTO @tmpDatabases (DatabaseName, DatabaseType, AvailabilityGroup, [Snapshot])
@@ -1290,6 +1341,14 @@ BEGIN
   BEGIN
     INSERT INTO @Errors ([Message], Severity, [State])
     VALUES('The value for the parameter @LockMessageSeverity is not supported. Supported values are 10 and 16. See https://ola.hallengren.com/sql-server-integrity-check.html#LockMessageSeverity.', 16, 1)
+  END
+
+  ----------------------------------------------------------------------------------------------------
+
+  IF @CacheAvailabilityGroupState NOT IN('Y','N') OR @CacheAvailabilityGroupState IS NULL
+  BEGIN
+    INSERT INTO @Errors ([Message], Severity, [State])
+    VALUES('The value for the parameter @CacheAvailabilityGroupState is not supported. Supported values are ''Y'' and ''N''. See https://ola.hallengren.com/sql-server-integrity-check.html#CacheAvailabilityGroupState.', 16, 1)
   END
 
   ----------------------------------------------------------------------------------------------------
@@ -1798,32 +1857,42 @@ BEGIN
 
     IF @IsHadrEnabled = 1
     BEGIN
-      SELECT @CurrentAvailabilityGroupReplicaID = databases.replica_id
+      SELECT @CurrentAvailabilityGroupReplicaID = databases.replica_id,
+             @CurrentAvailabilityGroupID = availability_replicas.group_id
       FROM sys.databases databases
-      INNER JOIN sys.availability_replicas availability_replicas ON databases.replica_id = availability_replicas.replica_id
+      INNER JOIN @availability_replicas availability_replicas ON databases.replica_id = availability_replicas.replica_id
       WHERE databases.[name] = @CurrentDatabaseName
 
-      SELECT @CurrentAvailabilityGroupID = group_id
-      FROM sys.availability_replicas
-      WHERE replica_id = @CurrentAvailabilityGroupReplicaID
-
-      IF @CurrentAvailabilityGroupReplicaID IS NULL AND @CurrentAvailabilityGroupID IS NULL AND @Version >= 16
+      IF @CurrentAvailabilityGroupReplicaID IS NULL AND @CurrentAvailabilityGroupID IS NULL AND @Version >= 16 AND @ContainedAvailabilityGroupID IS NOT NULL
       BEGIN
         SET @CurrentAvailabilityGroupID = @ContainedAvailabilityGroupID
 
         SELECT @CurrentAvailabilityGroupReplicaID = replica_id
-        FROM sys.dm_hadr_availability_replica_states
+        FROM @dm_hadr_availability_replica_states
         WHERE group_id = @CurrentAvailabilityGroupID
         AND is_local = 1
       END
 
-      SELECT @CurrentSecondaryRoleAllowConnections = secondary_role_allow_connections_desc
-      FROM sys.availability_replicas
+      SELECT @CurrentSecondaryRoleAllowConnections = secondary_role_allow_connections_desc,
+             @CurrentAvailabilityGroupBackupPriority = [backup_priority]
+      FROM @availability_replicas
       WHERE replica_id = @CurrentAvailabilityGroupReplicaID
 
-      SELECT @CurrentAvailabilityGroupRole = role_desc
-      FROM sys.dm_hadr_availability_replica_states
-      WHERE replica_id = @CurrentAvailabilityGroupReplicaID
+      IF @CurrentAvailabilityGroupReplicaID IS NOT NULL
+      BEGIN
+        IF @CacheAvailabilityGroupState = 'Y'
+        BEGIN
+          SELECT @CurrentAvailabilityGroupRole = role_desc
+          FROM @dm_hadr_availability_replica_states
+          WHERE replica_id = @CurrentAvailabilityGroupReplicaID
+        END
+        ELSE
+        BEGIN
+          SELECT @CurrentAvailabilityGroupRole = role_desc
+          FROM sys.dm_hadr_availability_replica_states
+          WHERE replica_id = @CurrentAvailabilityGroupReplicaID
+        END
+      END
 
       SELECT @CurrentAvailabilityGroupDatabaseReplicaSynchronizationState = synchronization_state_desc,
              @CurrentAvailabilityGroupDatabaseReplicaSynchronizationHealth = synchronization_health_desc
@@ -1842,28 +1911,47 @@ BEGIN
 
       SELECT @CurrentAvailabilityGroup = [name],
              @CurrentAvailabilityGroupBackupPreference = UPPER(automated_backup_preference_desc)
-      FROM sys.availability_groups
+      FROM @availability_groups
       WHERE group_id = @CurrentAvailabilityGroupID
     END
 
     IF @IsHadrEnabled = 1 AND @CurrentAvailabilityGroup IS NOT NULL AND @EngineEdition = 3 AND @AvailabilityGroupReplicas = 'PREFERRED_BACKUP_REPLICA'
     BEGIN
-      SELECT @CurrentIsPreferredBackupReplica = sys.fn_hadr_backup_is_preferred_replica(@CurrentDatabaseName)
+      IF @CurrentAvailabilityGroupBackupPreference = 'PRIMARY'
+      BEGIN
+        SET @CurrentIsPreferredBackupReplica = CASE WHEN @CurrentAvailabilityGroupRole = 'PRIMARY' AND @CurrentAvailabilityGroupBackupPriority > 0 THEN 1 ELSE 0 END
+      END
+      ELSE
+      BEGIN
+        SELECT @CurrentIsPreferredBackupReplica = sys.fn_hadr_backup_is_preferred_replica(@CurrentDatabaseName)
+      END
     END
 
     IF @IsHadrEnabled = 1 AND @CurrentAvailabilityGroup IS NOT NULL
     BEGIN
       SELECT @CurrentDistributedAvailabilityGroup = availability_groups.[name],
              @CurrentDistributedAvailabilityGroupReplicaID = availability_replicas.replica_id
-      FROM sys.availability_groups availability_groups
-      INNER JOIN sys.availability_replicas availability_replicas ON availability_groups.group_id = availability_replicas.group_id
-      INNER JOIN sys.availability_groups availability_groups_local ON availability_replicas.replica_server_name = availability_groups_local.[name]
+      FROM @availability_groups availability_groups
+      INNER JOIN @availability_replicas availability_replicas ON availability_groups.group_id = availability_replicas.group_id
+      INNER JOIN @availability_groups availability_groups_local ON availability_replicas.replica_server_name = availability_groups_local.[name]
       WHERE availability_groups.is_distributed = 1
       AND availability_groups_local.group_id = @CurrentAvailabilityGroupID
 
-      SELECT @CurrentDistributedAvailabilityGroupRole = dm_hadr_availability_replica_states.role_desc
-      FROM sys.dm_hadr_availability_replica_states dm_hadr_availability_replica_states
-      WHERE dm_hadr_availability_replica_states.replica_id = @CurrentDistributedAvailabilityGroupReplicaID
+      IF @CurrentDistributedAvailabilityGroupReplicaID IS NOT NULL
+      BEGIN
+        IF @CacheAvailabilityGroupState = 'Y'
+        BEGIN
+          SELECT @CurrentDistributedAvailabilityGroupRole = dm_hadr_availability_replica_states.role_desc
+          FROM @dm_hadr_availability_replica_states dm_hadr_availability_replica_states
+          WHERE dm_hadr_availability_replica_states.replica_id = @CurrentDistributedAvailabilityGroupReplicaID
+        END
+        ELSE
+        BEGIN
+          SELECT @CurrentDistributedAvailabilityGroupRole = dm_hadr_availability_replica_states.role_desc
+          FROM sys.dm_hadr_availability_replica_states dm_hadr_availability_replica_states
+          WHERE dm_hadr_availability_replica_states.replica_id = @CurrentDistributedAvailabilityGroupReplicaID
+        END
+      END
     END
 
     IF @EngineEdition <> 5
@@ -1897,6 +1985,9 @@ BEGIN
       IF @AvailabilityGroupReplicas = 'PREFERRED_BACKUP_REPLICA'
       BEGIN
         SET @DatabaseMessage = 'Availability group backup preference: ' + ISNULL(@CurrentAvailabilityGroupBackupPreference,'N/A')
+        RAISERROR('%s',10,1,@DatabaseMessage) WITH NOWAIT
+
+        SET @DatabaseMessage = 'Availability group backup priority: ' + ISNULL(CAST(@CurrentAvailabilityGroupBackupPriority AS nvarchar(max)),'N/A')
         RAISERROR('%s',10,1,@DatabaseMessage) WITH NOWAIT
 
         SET @DatabaseMessage = 'Is preferred backup replica: ' + CASE WHEN @CurrentIsPreferredBackupReplica = 1 THEN 'Yes' WHEN @CurrentIsPreferredBackupReplica = 0 THEN 'No' ELSE 'N/A' END
@@ -2346,6 +2437,7 @@ BEGIN
     SET @CurrentAvailabilityGroupDatabaseReplicaSynchronizationState = NULL
     SET @CurrentAvailabilityGroupDatabaseReplicaSynchronizationHealth = NULL
     SET @CurrentAvailabilityGroupBackupPreference = NULL
+    SET @CurrentAvailabilityGroupBackupPriority = NULL
     SET @CurrentSecondaryRoleAllowConnections = NULL
     SET @CurrentIsPreferredBackupReplica = NULL
     SET @CurrentDistributedAvailabilityGroup = NULL
@@ -2426,6 +2518,7 @@ ALTER PROCEDURE [dbo].[IndexOptimize]
 @AvailabilityGroups nvarchar(max) = NULL,
 @LockTimeout int = NULL,
 @LockMessageSeverity int = 16,
+@CacheAvailabilityGroupState nvarchar(max) = 'N',
 @StringDelimiter nvarchar(max) = ',',
 @DatabaseOrder nvarchar(max) = NULL,
 @DatabasesInParallel nvarchar(max) = 'N',
@@ -2441,7 +2534,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-11-29 21:03:54                                                               //--
+  --// Version: 2026-12-06 14:19:00                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -2711,6 +2804,19 @@ BEGIN
                                   StartPosition int,
                                   Selected bit)
 
+  DECLARE @availability_groups TABLE (group_id uniqueidentifier PRIMARY KEY,
+                                      [name] nvarchar(128),
+                                      is_distributed bit)
+
+  DECLARE @availability_replicas TABLE (replica_id uniqueidentifier PRIMARY KEY,
+                                        group_id uniqueidentifier,
+                                        replica_server_name nvarchar(256))
+
+  DECLARE @dm_hadr_availability_replica_states TABLE (replica_id uniqueidentifier PRIMARY KEY,
+                                                      group_id uniqueidentifier,
+                                                      is_local bit,
+                                                      role_desc nvarchar(60))
+
   DECLARE @PhysicalStats TABLE (ObjectID int,
                                 IndexID int,
                                 PartitionNumber int,
@@ -2816,6 +2922,7 @@ BEGIN
   INSERT INTO @Parameters ([Name], ValueNvarchar) VALUES('@AvailabilityGroups', @AvailabilityGroups)
   INSERT INTO @Parameters ([Name], ValueInt) VALUES('@LockTimeout', @LockTimeout)
   INSERT INTO @Parameters ([Name], ValueInt) VALUES('@LockMessageSeverity', @LockMessageSeverity)
+  INSERT INTO @Parameters ([Name], ValueNvarchar) VALUES('@CacheAvailabilityGroupState', @CacheAvailabilityGroupState)
   INSERT INTO @Parameters ([Name], ValueNvarchar) VALUES('@StringDelimiter', @StringDelimiter)
   INSERT INTO @Parameters ([Name], ValueNvarchar) VALUES('@DatabaseOrder', @DatabaseOrder)
   INSERT INTO @Parameters ([Name], ValueNvarchar) VALUES('@DatabasesInParallel', @DatabasesInParallel)
@@ -2955,6 +3062,35 @@ BEGIN
   END
 
   ----------------------------------------------------------------------------------------------------
+  --// Cache availability group information                                                       //--
+  ----------------------------------------------------------------------------------------------------
+
+  IF @IsHadrEnabled = 1
+  BEGIN
+    INSERT INTO @availability_groups (group_id, [name], is_distributed)
+    SELECT group_id,
+           [name],
+           is_distributed
+    FROM sys.availability_groups
+
+    INSERT INTO @availability_replicas (replica_id, group_id, replica_server_name)
+    SELECT replica_id,
+           group_id,
+           replica_server_name
+    FROM sys.availability_replicas
+
+    IF @CacheAvailabilityGroupState = 'Y' OR @ContainedAvailabilityGroupID IS NOT NULL
+    BEGIN
+      INSERT INTO @dm_hadr_availability_replica_states (replica_id, group_id, is_local, role_desc)
+      SELECT replica_id,
+             group_id,
+             is_local,
+             role_desc
+      FROM sys.dm_hadr_availability_replica_states
+    END
+  END
+
+  ----------------------------------------------------------------------------------------------------
   --// Select databases                                                                           //--
   ----------------------------------------------------------------------------------------------------
 
@@ -3016,15 +3152,15 @@ BEGIN
   IF @IsHadrEnabled = 1
   BEGIN
     INSERT INTO @tmpAvailabilityGroups (AvailabilityGroupName)
-    SELECT name AS AvailabilityGroupName
-    FROM sys.availability_groups
+    SELECT [name] AS AvailabilityGroupName
+    FROM @availability_groups
 
     INSERT INTO @tmpDatabasesAvailabilityGroups (DatabaseName, AvailabilityGroupName)
     SELECT databases.name,
            availability_groups.name
     FROM sys.databases databases
-    INNER JOIN sys.availability_replicas availability_replicas ON databases.replica_id = availability_replicas.replica_id
-    INNER JOIN sys.availability_groups availability_groups ON availability_replicas.group_id = availability_groups.group_id
+    INNER JOIN @availability_replicas availability_replicas ON databases.replica_id = availability_replicas.replica_id
+    INNER JOIN @availability_groups availability_groups ON availability_replicas.group_id = availability_groups.group_id
   END
 
   INSERT INTO @tmpDatabases (DatabaseName, DatabaseType, AvailabilityGroup)
@@ -3647,6 +3783,14 @@ BEGIN
 
   ----------------------------------------------------------------------------------------------------
 
+  IF @CacheAvailabilityGroupState NOT IN('Y','N') OR @CacheAvailabilityGroupState IS NULL
+  BEGIN
+    INSERT INTO @Errors ([Message], Severity, [State])
+    VALUES('The value for the parameter @CacheAvailabilityGroupState is not supported. Supported values are ''Y'' and ''N''. See https://ola.hallengren.com/sql-server-index-and-statistics-maintenance.html#CacheAvailabilityGroupState.', 16, 1)
+  END
+
+  ----------------------------------------------------------------------------------------------------
+
   IF @StringDelimiter IS NULL OR LEN(@StringDelimiter) <> 1
   BEGIN
     INSERT INTO @Errors ([Message], Severity, [State])
@@ -4042,28 +4186,37 @@ BEGIN
 
     IF @IsHadrEnabled = 1
     BEGIN
-      SELECT @CurrentAvailabilityGroupReplicaID = databases.replica_id
+      SELECT @CurrentAvailabilityGroupReplicaID = databases.replica_id,
+             @CurrentAvailabilityGroupID = availability_replicas.group_id
       FROM sys.databases databases
-      INNER JOIN sys.availability_replicas availability_replicas ON databases.replica_id = availability_replicas.replica_id
+      INNER JOIN @availability_replicas availability_replicas ON databases.replica_id = availability_replicas.replica_id
       WHERE databases.[name] = @CurrentDatabaseName
 
-      SELECT @CurrentAvailabilityGroupID = group_id
-      FROM sys.availability_replicas
-      WHERE replica_id = @CurrentAvailabilityGroupReplicaID
-
-      IF @CurrentAvailabilityGroupReplicaID IS NULL AND @CurrentAvailabilityGroupID IS NULL AND @Version >= 16
+      IF @CurrentAvailabilityGroupReplicaID IS NULL AND @CurrentAvailabilityGroupID IS NULL AND @Version >= 16 AND @ContainedAvailabilityGroupID IS NOT NULL
       BEGIN
         SET @CurrentAvailabilityGroupID = @ContainedAvailabilityGroupID
 
         SELECT @CurrentAvailabilityGroupReplicaID = replica_id
-        FROM sys.dm_hadr_availability_replica_states
+        FROM @dm_hadr_availability_replica_states
         WHERE group_id = @CurrentAvailabilityGroupID
         AND is_local = 1
       END
 
-      SELECT @CurrentAvailabilityGroupRole = role_desc
-      FROM sys.dm_hadr_availability_replica_states
-      WHERE replica_id = @CurrentAvailabilityGroupReplicaID
+      IF @CurrentAvailabilityGroupReplicaID IS NOT NULL
+      BEGIN
+        IF @CacheAvailabilityGroupState = 'Y'
+        BEGIN
+          SELECT @CurrentAvailabilityGroupRole = role_desc
+          FROM @dm_hadr_availability_replica_states
+          WHERE replica_id = @CurrentAvailabilityGroupReplicaID
+        END
+        ELSE
+        BEGIN
+          SELECT @CurrentAvailabilityGroupRole = role_desc
+          FROM sys.dm_hadr_availability_replica_states
+          WHERE replica_id = @CurrentAvailabilityGroupReplicaID
+        END
+      END
 
       SELECT @CurrentAvailabilityGroupDatabaseReplicaSynchronizationState = synchronization_state_desc,
              @CurrentAvailabilityGroupDatabaseReplicaSynchronizationHealth = synchronization_health_desc
@@ -4081,7 +4234,7 @@ BEGIN
       END
 
       SELECT @CurrentAvailabilityGroup = [name]
-      FROM sys.availability_groups
+      FROM @availability_groups
       WHERE group_id = @CurrentAvailabilityGroupID
     END
 
@@ -4089,15 +4242,27 @@ BEGIN
     BEGIN
       SELECT @CurrentDistributedAvailabilityGroup = availability_groups.[name],
              @CurrentDistributedAvailabilityGroupReplicaID = availability_replicas.replica_id
-      FROM sys.availability_groups availability_groups
-      INNER JOIN sys.availability_replicas availability_replicas ON availability_groups.group_id = availability_replicas.group_id
-      INNER JOIN sys.availability_groups availability_groups_local ON availability_replicas.replica_server_name = availability_groups_local.[name]
+      FROM @availability_groups availability_groups
+      INNER JOIN @availability_replicas availability_replicas ON availability_groups.group_id = availability_replicas.group_id
+      INNER JOIN @availability_groups availability_groups_local ON availability_replicas.replica_server_name = availability_groups_local.[name]
       WHERE availability_groups.is_distributed = 1
       AND availability_groups_local.group_id = @CurrentAvailabilityGroupID
 
-      SELECT @CurrentDistributedAvailabilityGroupRole = dm_hadr_availability_replica_states.role_desc
-      FROM sys.dm_hadr_availability_replica_states dm_hadr_availability_replica_states
-      WHERE dm_hadr_availability_replica_states.replica_id = @CurrentDistributedAvailabilityGroupReplicaID
+      IF @CurrentDistributedAvailabilityGroupReplicaID IS NOT NULL
+      BEGIN
+        IF @CacheAvailabilityGroupState = 'Y'
+        BEGIN
+          SELECT @CurrentDistributedAvailabilityGroupRole = dm_hadr_availability_replica_states.role_desc
+          FROM @dm_hadr_availability_replica_states dm_hadr_availability_replica_states
+          WHERE dm_hadr_availability_replica_states.replica_id = @CurrentDistributedAvailabilityGroupReplicaID
+        END
+        ELSE
+        BEGIN
+          SELECT @CurrentDistributedAvailabilityGroupRole = dm_hadr_availability_replica_states.role_desc
+          FROM sys.dm_hadr_availability_replica_states dm_hadr_availability_replica_states
+          WHERE dm_hadr_availability_replica_states.replica_id = @CurrentDistributedAvailabilityGroupReplicaID
+        END
+      END
     END
 
     IF @EngineEdition <> 5
