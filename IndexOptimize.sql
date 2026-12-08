@@ -57,7 +57,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-12-06 14:19:00                                                               //--
+  --// Version: 2026-12-08 20:14:36                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -588,7 +588,7 @@ BEGIN
   --// Cache availability group information                                                       //--
   ----------------------------------------------------------------------------------------------------
 
-  IF @IsHadrEnabled = 1
+  IF @IsHadrEnabled = 1 AND EXISTS (SELECT * FROM sys.databases WHERE replica_id IS NOT NULL)
   BEGIN
     INSERT INTO @availability_groups (group_id, [name], is_distributed)
     SELECT group_id,
