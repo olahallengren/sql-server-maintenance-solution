@@ -10,7 +10,7 @@ License: https://ola.hallengren.com/license.html
 
 GitHub: https://github.com/olahallengren/sql-server-maintenance-solution
 
-Version: 2026-12-08 20:14:36
+Version: 2026-12-08 21:17:06
 
 You can contact me by e-mail at ola@hallengren.com.
 
@@ -133,7 +133,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-12-08 20:14:36                                                               //--
+  --// Version: 2026-12-08 21:17:06                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -494,7 +494,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-12-08 20:14:36                                                               //--
+  --// Version: 2026-12-08 21:17:06                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -967,7 +967,7 @@ BEGIN
   --// Cache availability group information                                                       //--
   ----------------------------------------------------------------------------------------------------
 
-  IF @IsHadrEnabled = 1 AND EXISTS (SELECT * FROM sys.databases WHERE replica_id IS NOT NULL)
+  IF @IsHadrEnabled = 1 AND (EXISTS (SELECT * FROM sys.databases WHERE replica_id IS NOT NULL) OR @ContainedAvailabilityGroupID IS NOT NULL OR @AvailabilityGroups IS NOT NULL)
   BEGIN
     INSERT INTO @availability_groups (group_id, [name], automated_backup_preference_desc, is_distributed)
     SELECT group_id,
@@ -3545,13 +3545,16 @@ BEGIN
         END
       END
 
-      SELECT @CurrentAvailabilityGroupDatabaseReplicaSynchronizationState = synchronization_state_desc,
-             @CurrentAvailabilityGroupDatabaseReplicaSynchronizationHealth = synchronization_health_desc
-      FROM sys.dm_hadr_database_replica_states
-      WHERE replica_id = @CurrentAvailabilityGroupReplicaID
-      AND database_id = DB_ID(@CurrentDatabaseName)
+      IF @CurrentAvailabilityGroupReplicaID IS NOT NULL
+      BEGIN
+        SELECT @CurrentAvailabilityGroupDatabaseReplicaSynchronizationState = synchronization_state_desc,
+               @CurrentAvailabilityGroupDatabaseReplicaSynchronizationHealth = synchronization_health_desc
+        FROM sys.dm_hadr_database_replica_states
+        WHERE replica_id = @CurrentAvailabilityGroupReplicaID
+        AND database_id = DB_ID(@CurrentDatabaseName)
+      END
 
-      IF @CurrentAvailabilityGroupDatabaseReplicaSynchronizationState IS NULL AND @ContainedAvailabilityGroupListenerConnection = 1
+      IF @CurrentAvailabilityGroupReplicaID IS NOT NULL AND @CurrentAvailabilityGroupDatabaseReplicaSynchronizationState IS NULL AND @ContainedAvailabilityGroupListenerConnection = 1
       BEGIN
         SELECT @CurrentAvailabilityGroupDatabaseReplicaSynchronizationState = synchronization_state_desc,
                @CurrentAvailabilityGroupDatabaseReplicaSynchronizationHealth = synchronization_health_desc
@@ -5247,7 +5250,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-12-08 20:14:36                                                               //--
+  --// Version: 2026-12-08 21:17:06                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -5619,7 +5622,7 @@ BEGIN
   --// Cache availability group information                                                       //--
   ----------------------------------------------------------------------------------------------------
 
-  IF @IsHadrEnabled = 1 AND EXISTS (SELECT * FROM sys.databases WHERE replica_id IS NOT NULL)
+  IF @IsHadrEnabled = 1 AND (EXISTS (SELECT * FROM sys.databases WHERE replica_id IS NOT NULL) OR @ContainedAvailabilityGroupID IS NOT NULL OR @AvailabilityGroups IS NOT NULL)
   BEGIN
     INSERT INTO @availability_groups (group_id, [name], automated_backup_preference_desc, is_distributed)
     SELECT group_id,
@@ -6746,13 +6749,16 @@ BEGIN
         END
       END
 
-      SELECT @CurrentAvailabilityGroupDatabaseReplicaSynchronizationState = synchronization_state_desc,
-             @CurrentAvailabilityGroupDatabaseReplicaSynchronizationHealth = synchronization_health_desc
-      FROM sys.dm_hadr_database_replica_states
-      WHERE replica_id = @CurrentAvailabilityGroupReplicaID
-      AND database_id = DB_ID(@CurrentDatabaseName)
+      IF @CurrentAvailabilityGroupReplicaID IS NOT NULL
+      BEGIN
+        SELECT @CurrentAvailabilityGroupDatabaseReplicaSynchronizationState = synchronization_state_desc,
+               @CurrentAvailabilityGroupDatabaseReplicaSynchronizationHealth = synchronization_health_desc
+        FROM sys.dm_hadr_database_replica_states
+        WHERE replica_id = @CurrentAvailabilityGroupReplicaID
+        AND database_id = DB_ID(@CurrentDatabaseName)
+      END
 
-      IF @CurrentAvailabilityGroupDatabaseReplicaSynchronizationState IS NULL AND @ContainedAvailabilityGroupListenerConnection = 1
+      IF @CurrentAvailabilityGroupReplicaID IS NOT NULL AND @CurrentAvailabilityGroupDatabaseReplicaSynchronizationState IS NULL AND @ContainedAvailabilityGroupListenerConnection = 1
       BEGIN
         SELECT @CurrentAvailabilityGroupDatabaseReplicaSynchronizationState = synchronization_state_desc,
                @CurrentAvailabilityGroupDatabaseReplicaSynchronizationHealth = synchronization_health_desc
@@ -7386,7 +7392,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-12-08 20:14:36                                                               //--
+  --// Version: 2026-12-08 21:17:06                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -7917,7 +7923,7 @@ BEGIN
   --// Cache availability group information                                                       //--
   ----------------------------------------------------------------------------------------------------
 
-  IF @IsHadrEnabled = 1 AND EXISTS (SELECT * FROM sys.databases WHERE replica_id IS NOT NULL)
+  IF @IsHadrEnabled = 1 AND (EXISTS (SELECT * FROM sys.databases WHERE replica_id IS NOT NULL) OR @ContainedAvailabilityGroupID IS NOT NULL OR @AvailabilityGroups IS NOT NULL)
   BEGIN
     INSERT INTO @availability_groups (group_id, [name], is_distributed)
     SELECT group_id,
@@ -9070,13 +9076,16 @@ BEGIN
         END
       END
 
-      SELECT @CurrentAvailabilityGroupDatabaseReplicaSynchronizationState = synchronization_state_desc,
-             @CurrentAvailabilityGroupDatabaseReplicaSynchronizationHealth = synchronization_health_desc
-      FROM sys.dm_hadr_database_replica_states
-      WHERE replica_id = @CurrentAvailabilityGroupReplicaID
-      AND database_id = DB_ID(@CurrentDatabaseName)
+      IF @CurrentAvailabilityGroupReplicaID IS NOT NULL
+      BEGIN
+        SELECT @CurrentAvailabilityGroupDatabaseReplicaSynchronizationState = synchronization_state_desc,
+               @CurrentAvailabilityGroupDatabaseReplicaSynchronizationHealth = synchronization_health_desc
+        FROM sys.dm_hadr_database_replica_states
+        WHERE replica_id = @CurrentAvailabilityGroupReplicaID
+        AND database_id = DB_ID(@CurrentDatabaseName)
+      END
 
-      IF @CurrentAvailabilityGroupDatabaseReplicaSynchronizationState IS NULL AND @ContainedAvailabilityGroupListenerConnection = 1
+      IF @CurrentAvailabilityGroupReplicaID IS NOT NULL AND @CurrentAvailabilityGroupDatabaseReplicaSynchronizationState IS NULL AND @ContainedAvailabilityGroupListenerConnection = 1
       BEGIN
         SELECT @CurrentAvailabilityGroupDatabaseReplicaSynchronizationState = synchronization_state_desc,
                @CurrentAvailabilityGroupDatabaseReplicaSynchronizationHealth = synchronization_health_desc
