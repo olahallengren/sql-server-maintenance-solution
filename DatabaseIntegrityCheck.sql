@@ -41,7 +41,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-12-08 21:17:06                                                               //--
+  --// Version: 2026-12-09 20:14:16                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -413,24 +413,27 @@ BEGIN
   --// Cache availability group information                                                       //--
   ----------------------------------------------------------------------------------------------------
 
-  IF @IsHadrEnabled = 1 AND (EXISTS (SELECT * FROM sys.databases WHERE replica_id IS NOT NULL) OR @ContainedAvailabilityGroupID IS NOT NULL OR @AvailabilityGroups IS NOT NULL)
+  IF @IsHadrEnabled = 1
   BEGIN
-    INSERT INTO @availability_groups (group_id, [name], automated_backup_preference_desc, is_distributed)
-    SELECT group_id,
-           [name],
-           automated_backup_preference_desc,
-           is_distributed
-    FROM sys.availability_groups
+    IF (EXISTS (SELECT * FROM sys.databases WHERE replica_id IS NOT NULL) OR @ContainedAvailabilityGroupID IS NOT NULL OR @AvailabilityGroups IS NOT NULL)
+    BEGIN
+      INSERT INTO @availability_groups (group_id, [name], automated_backup_preference_desc, is_distributed)
+      SELECT group_id,
+             [name],
+             automated_backup_preference_desc,
+             is_distributed
+      FROM sys.availability_groups
 
-    INSERT INTO @availability_replicas (replica_id, group_id, replica_server_name, secondary_role_allow_connections_desc, [backup_priority])
-    SELECT replica_id,
-           group_id,
-           replica_server_name,
-           secondary_role_allow_connections_desc,
-           [backup_priority]
-    FROM sys.availability_replicas
+      INSERT INTO @availability_replicas (replica_id, group_id, replica_server_name, secondary_role_allow_connections_desc, [backup_priority])
+      SELECT replica_id,
+             group_id,
+             replica_server_name,
+             secondary_role_allow_connections_desc,
+             [backup_priority]
+      FROM sys.availability_replicas
+    END
 
-    IF @CacheAvailabilityGroupState = 'Y' OR @ContainedAvailabilityGroupID IS NOT NULL
+    IF (EXISTS (SELECT * FROM sys.databases WHERE replica_id IS NOT NULL) OR @ContainedAvailabilityGroupID IS NOT NULL) AND (@CacheAvailabilityGroupState = 'Y' OR @ContainedAvailabilityGroupID IS NOT NULL)
     BEGIN
       INSERT INTO @dm_hadr_availability_replica_states (replica_id, group_id, is_local, role_desc)
       SELECT replica_id,
