@@ -10,7 +10,7 @@ License: https://ola.hallengren.com/license.html
 
 GitHub: https://github.com/olahallengren/sql-server-maintenance-solution
 
-Version: 2026-12-19 14:01:45
+Version: 2026-12-19 16:23:14
 
 You can contact me by e-mail at ola@hallengren.com.
 
@@ -133,7 +133,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-12-19 14:01:45                                                               //--
+  --// Version: 2026-12-19 16:23:14                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -494,7 +494,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-12-19 14:01:45                                                               //--
+  --// Version: 2026-12-19 16:23:14                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -5303,7 +5303,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-12-19 14:01:45                                                               //--
+  --// Version: 2026-12-19 16:23:14                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -7453,7 +7453,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-12-19 14:01:45                                                               //--
+  --// Version: 2026-12-19 16:23:14                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -10559,10 +10559,8 @@ BEGIN
   DECLARE @DirectorySeparator nvarchar(max)
   DECLARE @LogDirectory nvarchar(max)
 
-  DECLARE @TokenServer nvarchar(max)
   DECLARE @TokenJobName nvarchar(max)
   DECLARE @TokenStepID nvarchar(max)
-  DECLARE @TokenStepName nvarchar(max)
   DECLARE @TokenDate nvarchar(max)
   DECLARE @TokenTime nvarchar(max)
   DECLARE @TokenLogDirectory nvarchar(max)
@@ -10600,12 +10598,10 @@ BEGIN
   WHEN @HostPlatform = 'Linux' THEN '/'
   END
 
-  SET @TokenServer = '$' + '(ESCAPE_SQUOTE(SRVR))'
   SET @TokenStepID = '$' + '(ESCAPE_SQUOTE(STEPID))'
   SET @TokenDate = '$' + '(ESCAPE_SQUOTE(DATE))'
   SET @TokenTime = '$' + '(ESCAPE_SQUOTE(TIME))'
   SET @TokenJobName = '$' + '(ESCAPE_SQUOTE(JOBNAME))'
-  SET @TokenStepName = '$' + '(ESCAPE_SQUOTE(STEPNAME))'
 
   IF @HostPlatform = 'Windows'
   BEGIN
