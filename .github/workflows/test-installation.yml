@@ -1,6 +1,6 @@
 name: Test installation
 
-# Installs MaintenanceSolution.sql on SQL Server 2025, with a case-insensitive and a case-sensitive server collation, for every pull request to main.
+# Installs MaintenanceSolution.sql on SQL Server 2017, 2019, 2022, and 2025, each with a case-insensitive and a case-sensitive server collation, for every pull request to main.
 # SQL Server runs in the container images that Microsoft publishes, so this is a test on SQL Server on Linux.
 
 on:
@@ -24,12 +24,15 @@ jobs:
       fail-fast: false            # every combination runs to the end, so one failure does not hide another
       matrix:
         version:
-          - 2025                  # more versions can be added here: 2017, 2019, and 2022 have images too
+          - 2017
+          - 2019
+          - 2022
+          - 2025
         collation:
           - SQL_Latin1_General_CP1_CI_AS
           - SQL_Latin1_General_CP1_CS_AS
     env:
-      IMAGE: mcr.microsoft.com/mssql/server:${{ matrix.version }}-latest   # the latest update of the version
+      IMAGE: mcr.microsoft.com/mssql/server:${{ matrix.version }}-latest   # the latest update of each version
       COLLATION: ${{ matrix.collation }}
     steps:
       - name: Check out the repository
