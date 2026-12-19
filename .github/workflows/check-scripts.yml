@@ -11,6 +11,9 @@ on:
       - main                      # confirms that main itself is consistent after a merge
   workflow_dispatch:              # adds a manual "Run workflow" button, handy for testing
 
+permissions:
+  contents: read         # the workflow only reads the repository
+
 jobs:
   checksums:
     runs-on: ubuntu-latest
