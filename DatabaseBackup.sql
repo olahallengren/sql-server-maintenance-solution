@@ -95,7 +95,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-12-18 20:52:54                                                               //--
+  --// Version: 2026-12-19 11:01:47                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -197,6 +197,9 @@ BEGIN
 
   DECLARE @CurrentBackupSetID int
   DECLARE @CurrentIsMirror bit
+  DECLARE @CurrentFirstFilePath nvarchar(4000)
+  DECLARE @CurrentBackupFileExists bit
+  DECLARE @CurrentBackupSetPosition int
   DECLARE @CurrentLastLogBackup datetime2
   DECLARE @CurrentLogSizeSinceLastLogBackup float
   DECLARE @CurrentAllocatedExtentPageCount bigint
@@ -3274,7 +3277,7 @@ BEGIN
       SELECT @CurrentDifferentialBaseIsSnapshot = is_snapshot
       FROM msdb.dbo.backupset
       WHERE [database_name] = @CurrentDatabaseName
-      AND [type] = 'D'
+      AND [type] IN('D','P')
       AND checkpoint_lsn = @CurrentDifferentialBaseLSN
     END
 
@@ -4166,6 +4169,20 @@ BEGIN
         END
       END
 
+      -- Check if the backup file exists, to know if the backup set will be appended to an existing file
+      IF @Verify = 'Y' AND @Execute = 'Y' AND @BackupSoftware IS NULL AND @Init = 'N' AND @Format = 'N' AND @URL IS NULL
+      AND NOT EXISTS(SELECT * FROM @CurrentFiles WHERE Mirror = 1)
+      AND @DirectoryCheck = 'Y'
+      BEGIN
+        SELECT TOP 1 @CurrentFirstFilePath = FilePath
+        FROM @CurrentFiles
+        WHERE Mirror = 0
+        ORDER BY FilePath ASC
+
+        SELECT @CurrentBackupFileExists = file_exists
+        FROM sys.dm_os_file_exists (@CurrentFirstFilePath)
+      END
+
       -- Perform a backup
       IF @BackupSoftware = 'DATA_DOMAIN_BOOST' AND @CurrentDatabaseName LIKE '%"%'
       BEGIN
@@ -4468,6 +4485,22 @@ BEGIN
       -- Verify the backup
       IF @CurrentBackupOutput = 0 AND @Verify = 'Y'
       BEGIN
+        -- Get the position of the backup set, if it has been appended to an existing file
+        IF @Execute = 'Y' AND @BackupSoftware IS NULL AND @Init = 'N' AND @Format = 'N' AND @URL IS NULL
+        AND NOT EXISTS(SELECT * FROM @CurrentFiles WHERE Mirror = 1)
+        AND (@CurrentBackupFileExists = 1 OR @CurrentBackupFileExists IS NULL)
+        BEGIN
+          SELECT TOP 1 @CurrentBackupSetPosition = backupset.position
+          FROM msdb.dbo.backupset backupset
+          WHERE backupset.[database_name] = @CurrentDatabaseName
+          AND backupset.[type] = CASE WHEN @CurrentBackupType = 'FULL' AND @ReadWriteFileGroups = 'Y' AND @CurrentDatabaseName <> 'master' THEN 'P'
+                                      WHEN @CurrentBackupType = 'FULL' THEN 'D'
+                                      WHEN @CurrentBackupType = 'DIFF' AND @ReadWriteFileGroups = 'Y' AND @CurrentDatabaseName <> 'master' THEN 'Q'
+                                      WHEN @CurrentBackupType = 'DIFF' THEN 'I'
+                                      WHEN @CurrentBackupType = 'LOG' THEN 'L' END
+          ORDER BY backupset.backup_set_id DESC
+        END
+
         WHILE (1 = 1)
         BEGIN
           SELECT TOP 1 @CurrentBackupSetID = ID,
@@ -4497,6 +4530,7 @@ BEGIN
             SET @CurrentCommand += ' WITH '
             IF @Checksum = 'Y' SET @CurrentCommand += 'CHECKSUM'
             IF @Checksum = 'N' SET @CurrentCommand += 'NO_CHECKSUM'
+            IF @CurrentBackupSetPosition IS NOT NULL SET @CurrentCommand += ', FILE = ' + CAST(@CurrentBackupSetPosition AS nvarchar(max))
             IF @Stats IS NOT NULL SET @CurrentCommand += ', STATS = ' + CAST(@Stats AS nvarchar(max))
             IF @BackupOptions IS NOT NULL SET @CurrentCommand += ', RESTORE_OPTIONS = N''' + REPLACE(@BackupOptions,'''','''''') + ''''
             IF @URL IS NOT NULL AND @Credential IS NOT NULL SET @CurrentCommand += ', CREDENTIAL = N''' + REPLACE(@Credential,'''','''''') + ''''
@@ -4772,6 +4806,9 @@ BEGIN
     SET @CurrentLogShippingRole = NULL
     SET @CurrentIsSeeding = NULL
     SET @CurrentBackupOperationSupportedOnSecondaryReplicas = NULL
+    SET @CurrentFirstFilePath = NULL
+    SET @CurrentBackupFileExists = NULL
+    SET @CurrentBackupSetPosition = NULL
     SET @CurrentLastLogBackup = NULL
     SET @CurrentLogSizeSinceLastLogBackup = NULL
     SET @CurrentAllocatedExtentPageCount = NULL
