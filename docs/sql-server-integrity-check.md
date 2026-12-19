@@ -214,6 +214,15 @@ Set the severity for lock timeouts and deadlocks.
 | 10 | This is an informational message. |
 | 16 | This is an error message. This is the default. |
 
+### CacheAvailabilityGroupState
+
+Cache information from sys.dm_hadr_availability_replica_states to reduce the number of cluster calls. The information is retrieved once at the start of the stored procedure execution, rather than for each database. A role change during the execution is then not detected until the next execution.
+
+| Value | Description |
+| --- | --- |
+| Y | Cache the information. |
+| N | Do not cache the information. This is the default. |
+
 ### StringDelimiter
 
 Specify the string delimiter. By default, the string delimiter is the comma.
