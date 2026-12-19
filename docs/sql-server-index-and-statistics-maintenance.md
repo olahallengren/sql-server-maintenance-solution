@@ -97,25 +97,25 @@ IndexOptimize uses the SQL Server [ALTER INDEX](https://learn.microsoft.com/en-u
 
 Set the lower limit, as a percentage, for medium fragmentation. The default is 5 percent. This is based on Microsoft’s recommendation in [Books Online](https://learn.microsoft.com/en-us/sql/relational-databases/indexes/reorganize-and-rebuild-indexes).
 
-IndexOptimize checks avg_fragmentation_in_percent in [sys.dm_db_index_physical_stats](https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-views/sys-dm-db-index-physical-stats-transact-sql) to determine the fragmentation.
+IndexOptimize checks avg_fragmentation_in_percent in [sys.dm_db_index_physical_stats](https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-objects/sys-dm-db-index-physical-stats-transact-sql) to determine the fragmentation.
 
 ### FragmentationLevel2
 
 Set the lower limit, as a percentage, for high fragmentation. The default is 30 percent. This is based on Microsoft’s recommendation in [Books Online](https://learn.microsoft.com/en-us/sql/relational-databases/indexes/reorganize-and-rebuild-indexes).
 
-IndexOptimize checks avg_fragmentation_in_percent in [sys.dm_db_index_physical_stats](https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-views/sys-dm-db-index-physical-stats-transact-sql) to determine the fragmentation.
+IndexOptimize checks avg_fragmentation_in_percent in [sys.dm_db_index_physical_stats](https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-objects/sys-dm-db-index-physical-stats-transact-sql) to determine the fragmentation.
 
 ### MinNumberOfPages
 
 Set a size, in pages; indexes with a smaller number of pages are skipped for index maintenance. The default is 1000 pages. This is based on Microsoft’s recommendation.
 
-IndexOptimize checks page_count in [sys.dm_db_index_physical_stats](https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-views/sys-dm-db-index-physical-stats-transact-sql) to determine the size of the index.
+IndexOptimize checks page_count in [sys.dm_db_index_physical_stats](https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-objects/sys-dm-db-index-physical-stats-transact-sql) to determine the size of the index.
 
 ### MaxNumberOfPages
 
 Set a size, in pages; indexes with a greater number of pages are skipped for index maintenance. The default is no limitation.
 
-IndexOptimize checks page_count in [sys.dm_db_index_physical_stats](https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-views/sys-dm-db-index-physical-stats-transact-sql) to determine the size of the index.
+IndexOptimize checks page_count in [sys.dm_db_index_physical_stats](https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-objects/sys-dm-db-index-physical-stats-transact-sql) to determine the size of the index.
 
 ### SortInTempdb
 
@@ -227,13 +227,13 @@ Update statistics only if any rows have been modified since the most recent stat
 | Y | Update statistics only if any rows have been modified since the most recent statistics update. |
 | N | Update statistics regardless of whether any rows have been modified. This is the default. |
 
-IndexOptimize checks modification_counter in [sys.dm_db_stats_properties](https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-views/sys-dm-db-stats-properties-transact-sql). For incremental statistics it checks modification_counter in [sys.dm_db_incremental_stats_properties](https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-views/sys-dm-db-incremental-stats-properties-transact-sql).
+IndexOptimize checks modification_counter in [sys.dm_db_stats_properties](https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-objects/sys-dm-db-stats-properties-transact-sql). For incremental statistics it checks modification_counter in [sys.dm_db_incremental_stats_properties](https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-objects/sys-dm-db-incremental-stats-properties-transact-sql).
 
 ### StatisticsModificationLevel
 
 Specify a percentage of modified rows for when the statistics should be updated. Statistics will also be updated when the number of modified rows has reached a decreasing, dynamic threshold, SQRT(number of rows \* 1000).
 
-IndexOptimize checks the columns modification_counter and rows in [sys.dm_db_stats_properties](https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-views/sys-dm-db-stats-properties-transact-sql). For incremental statistics it checks the columns modification_counter and rows in [sys.dm_db_incremental_stats_properties](https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-views/sys-dm-db-incremental-stats-properties-transact-sql).
+IndexOptimize checks the columns modification_counter and rows in [sys.dm_db_stats_properties](https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-objects/sys-dm-db-stats-properties-transact-sql). For incremental statistics it checks the columns modification_counter and rows in [sys.dm_db_incremental_stats_properties](https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-objects/sys-dm-db-incremental-stats-properties-transact-sql).
 
 ### StatisticsSample
 
@@ -340,6 +340,15 @@ Set the severity for lock timeouts and deadlocks.
 | --- | --- |
 | 10 | This is an informational message. |
 | 16 | This is an error message. This is the default. |
+
+### CacheAvailabilityGroupState
+
+Cache information from sys.dm_hadr_availability_replica_states to reduce the number of cluster calls. The information is retrieved once at the start of the stored procedure execution, rather than for each database. A role change during the execution is then not detected until the next execution.
+
+| Value | Description |
+| --- | --- |
+| Y | Cache the information. |
+| N | Do not cache the information. This is the default. |
 
 ### StringDelimiter
 

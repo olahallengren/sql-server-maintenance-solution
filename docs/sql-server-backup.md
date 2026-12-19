@@ -399,19 +399,19 @@ Automatically select the optimal compression level based on CPU usage or disk I/
 
 Specify a percentage for when a differential backup will be changed to a full backup. This option can only be used together with @ChangeBackupType = 'Y'.
 
-DatabaseBackup checks allocated_extent_page_count and modified_extent_page_count in [sys.dm_db_file_space_usage](https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-views/sys-dm-db-file-space-usage-transact-sql) to calculate how much of a database has been modified.
+DatabaseBackup checks allocated_extent_page_count and modified_extent_page_count in [sys.dm_db_file_space_usage](https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-objects/sys-dm-db-file-space-usage-transact-sql) to calculate how much of a database has been modified.
 
 ### MinDatabaseSizeForDifferentialBackup
 
 Specify the minimum database size for when a differential backup will be performed. If this parameter is used with @ChangeBackupType = 'Y', the backup type will be changed to a full backup for databases smaller than this size.
 
-DatabaseBackup checks allocated_extent_page_count in [sys.dm_db_file_space_usage](https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-views/sys-dm-db-file-space-usage-transact-sql) to get the size of the database.
+DatabaseBackup checks allocated_extent_page_count in [sys.dm_db_file_space_usage](https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-objects/sys-dm-db-file-space-usage-transact-sql) to get the size of the database.
 
 ### MinLogSizeSinceLastLogBackup
 
 Specify a minimum size (MB) for the amount of log that has been generated since the last log backup. This option can only be used together with @MinTimeSinceLastLogBackup.
 
-DatabaseBackup checks log_since_last_log_backup_mb in [sys.dm_db_log_stats](https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-views/sys-dm-db-log-stats-transact-sql) to determine how much log has been generated since the last log backup.
+DatabaseBackup checks log_since_last_log_backup_mb in [sys.dm_db_log_stats](https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-objects/sys-dm-db-log-stats-transact-sql) to determine how much log has been generated since the last log backup.
 
 If the database is participating in an availability group as a secondary replica, the log will be backed up, regardless of this parameter.
 
@@ -419,7 +419,7 @@ If the database is participating in an availability group as a secondary replica
 
 Specify a minimum time, in seconds, since the last log backup. This option can only be used together with @MinLogSizeSinceLastLogBackup.
 
-DatabaseBackup checks log_backup_time in [sys.dm_db_log_stats](https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-views/sys-dm-db-log-stats-transact-sql) to determine when the transaction log was last backed up.
+DatabaseBackup checks log_backup_time in [sys.dm_db_log_stats](https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-objects/sys-dm-db-log-stats-transact-sql) to determine when the transaction log was last backed up.
 
 If the database is participating in an availability group as a secondary replica, the log will be backed up, regardless of this parameter.
 
@@ -633,19 +633,19 @@ Specify the time zone for the tokens in the directory structure and file name.
 
 Specify the file extension for full backups.
 
-By default "bak" is used for SQL Server native backups, "bak" is used for LiteSpeed, "sqb" is used for Red Gate SQL Backup Pro, and "safe" is used for Idera SQL Safe Backup.
+By default “bak” is used for SQL Server native backups, “bak” is used for LiteSpeed, “sqb” is used for Red Gate SQL Backup Pro, and “safe” is used for Idera SQL Safe Backup.
 
 ### FileExtensionDiff
 
 Specify the file extension for differential backups.
 
-By default "bak" is used for SQL Server native backups, "bak" is used for LiteSpeed, "sqb" is used for Red Gate SQL Backup Pro, and "safe" is used for Idera SQL Safe Backup.
+By default “bak” is used for SQL Server native backups, “bak” is used for LiteSpeed, “sqb” is used for Red Gate SQL Backup Pro, and “safe” is used for Idera SQL Safe Backup.
 
 ### FileExtensionLog
 
 Specify the file extension for log backups.
 
-By default "trn" is used for SQL Server native backups, "trn" is used for LiteSpeed, "sqb" is used for Red Gate SQL Backup Pro, and "safe" is used for Idera SQL Safe Backup.
+By default “trn” is used for SQL Server native backups, “trn” is used for LiteSpeed, “sqb” is used for Red Gate SQL Backup Pro, and “safe” is used for Idera SQL Safe Backup.
 
 ### Init
 
@@ -739,6 +739,15 @@ Specify whether non-copy-only backups should be allowed on the distributed avail
 | --- | --- |
 | Y | Non-copy-only backups are allowed on the distributed availability group forwarder. |
 | N | Non-copy-only backups are not allowed on the distributed availability group forwarder. This is the default. |
+
+### CacheAvailabilityGroupState
+
+Cache information from sys.dm_hadr_availability_replica_states to reduce the number of cluster calls. The information is retrieved once at the start of the stored procedure execution, rather than for each database. A role change during the execution is then not detected until the next execution.
+
+| Value | Description |
+| --- | --- |
+| Y | Cache the information. |
+| N | Do not cache the information. This is the default. |
 
 ### StringDelimiter
 
