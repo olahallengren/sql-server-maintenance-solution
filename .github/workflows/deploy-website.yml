@@ -15,6 +15,7 @@ env:
 
 jobs:
   deploy:
+    if: github.ref == 'refs/heads/main'   # a manual run from another branch is skipped
     runs-on: ubuntu-latest
     steps:
       - name: Check out the repository
