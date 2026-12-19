@@ -10,6 +10,9 @@ on:
       - MaintenanceSolution.sql   # a release always updates this file
   workflow_dispatch:              # adds a manual "Run workflow" button, handy for testing
 
+permissions:
+  contents: read         # the workflow only reads the repository
+
 env:
   REMOTE_DIR: "/public_html/scripts"   # scripts folder on the server
 
