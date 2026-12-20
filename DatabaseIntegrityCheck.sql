@@ -41,7 +41,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-12-20 09:50:55                                                               //--
+  --// Version: 2026-12-20 19:06:03                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
