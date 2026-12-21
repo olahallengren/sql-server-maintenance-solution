@@ -56,7 +56,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-12-21 17:46:47                                                               //--
+  --// Version: 2026-12-21 20:57:54                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -152,7 +152,6 @@ BEGIN
   DECLARE @CurrentStatisticsName nvarchar(max)
   DECLARE @CurrentPartitionID bigint
   DECLARE @CurrentPartitionNumber int
-  DECLARE @CurrentInRowDataPageCount bigint
   DECLARE @CurrentAlterIndexCompleted bit
   DECLARE @CurrentUpdateStatisticsCompleted bit
   DECLARE @CurrentIsPartition bit
@@ -2404,7 +2403,6 @@ BEGIN
                      @CurrentPartitionNumber = PartitionNumber,
                      @CurrentIsPartition = IsPartition,
                      @CurrentIsLastPartition = IsLastPartition,
-                     @CurrentInRowDataPageCount = InRowDataPageCount,
                      @CurrentAlterIndexCompleted = AlterIndexCompleted,
                      @CurrentUpdateStatisticsCompleted = UpdateStatisticsCompleted
         FROM @tmpIndexesStatistics
@@ -3050,7 +3048,6 @@ BEGIN
         SET @CurrentStatisticsName = NULL
         SET @CurrentPartitionID = NULL
         SET @CurrentPartitionNumber = NULL
-        SET @CurrentInRowDataPageCount = NULL
         SET @CurrentAlterIndexCompleted = NULL
         SET @CurrentUpdateStatisticsCompleted = NULL
         SET @CurrentIsPartition = NULL
