@@ -95,7 +95,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-12-21 11:12:07                                                               //--
+  --// Version: 2026-12-21 13:03:48                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -129,6 +129,7 @@ BEGIN
   DECLARE @ContainedAvailabilityGroupListenerConnection bit
   DECLARE @IsSysadmin bit = IS_SRVROLEMEMBER('sysadmin')
   DECLARE @DirectorySeparator nvarchar(max)
+  DECLARE @MaxFilePathLength int
 
   DECLARE @Updated bit
 
@@ -1268,6 +1269,16 @@ BEGIN
   UPDATE @URLs
   SET DirectoryPath = LEFT(DirectoryPath,LEN(DirectoryPath) - 1)
   WHERE RIGHT(DirectoryPath,1) = @DirectorySeparator
+
+  ----------------------------------------------------------------------------------------------------
+  --// Get maximum file path length                                                               //--
+  ----------------------------------------------------------------------------------------------------
+
+  SELECT @MaxFilePathLength = CASE
+  WHEN @URL IS NOT NULL THEN 259
+  WHEN @HostPlatform = 'Windows' THEN 259
+  WHEN @HostPlatform = 'Linux' THEN 257
+  END
 
   ----------------------------------------------------------------------------------------------------
   --// Get file extension                                                                         //--
@@ -3888,10 +3899,10 @@ BEGIN
       END
       + LEN(REPLACE(REPLACE(@CurrentDatabaseFileName,'{DatabaseName}',@CurrentDatabaseNameFS), '{FileNumber}', CASE WHEN @CurrentNumberOfFiles >= 1 AND @CurrentNumberOfFiles <= 9 THEN '1' WHEN @CurrentNumberOfFiles >= 10 THEN '01' ELSE '' END))
 
-      -- The maximum length of a backup device is 259 characters
-      IF @CurrentMaxFilePathLength > 259
+      -- The maximum length of a backup device is 259 characters on Windows and 257 characters on Linux
+      IF @CurrentMaxFilePathLength > @MaxFilePathLength
       BEGIN
-        SET @CurrentDatabaseFileName = REPLACE(@CurrentDatabaseFileName,'{DatabaseName}',LEFT(@CurrentDatabaseNameFS,CASE WHEN (LEN(@CurrentDatabaseNameFS) + 259 - @CurrentMaxFilePathLength - 3) < 20 THEN 20 ELSE (LEN(@CurrentDatabaseNameFS) + 259 - @CurrentMaxFilePathLength - 3) END) + '...')
+        SET @CurrentDatabaseFileName = REPLACE(@CurrentDatabaseFileName,'{DatabaseName}',LEFT(@CurrentDatabaseNameFS,CASE WHEN (LEN(@CurrentDatabaseNameFS) + @MaxFilePathLength - @CurrentMaxFilePathLength - 3) < 20 THEN 20 ELSE (LEN(@CurrentDatabaseNameFS) + @MaxFilePathLength - @CurrentMaxFilePathLength - 3) END) + '...')
       END
       ELSE
       BEGIN
@@ -3900,8 +3911,8 @@ BEGIN
 
       IF @FileNameCase IS NOT NULL
       BEGIN
-        SET @CurrentDatabaseFileName = CASE WHEN @FileNameCase = 'LOWER' THEN LOWER(@CurrentDatabaseFileName)
-                                            WHEN @FileNameCase = 'UPPER' THEN UPPER(@CurrentDatabaseFileName) END
+        SET @CurrentDatabaseFileName = CASE WHEN @FileNameCase = 'LOWER' THEN REPLACE(LOWER(@CurrentDatabaseFileName),LOWER('{FileNumber}'),'{FileNumber}')
+                                            WHEN @FileNameCase = 'UPPER' THEN REPLACE(UPPER(@CurrentDatabaseFileName),UPPER('{FileNumber}'),'{FileNumber}') END
       END
 
       IF EXISTS (SELECT * FROM @CurrentDirectories WHERE Mirror = 0)
