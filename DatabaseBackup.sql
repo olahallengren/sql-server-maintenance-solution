@@ -95,7 +95,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-12-21 14:48:57                                                               //--
+  --// Version: 2026-12-21 17:22:40                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -292,6 +292,7 @@ BEGIN
                                      DirectoryPath nvarchar(max),
                                      Mirror bit,
                                      DirectoryNumber int,
+                                     IsSubdirectory bit,
                                      DirectoryPathExists bit,
                                      CleanupDate datetime2,
                                      CleanupMode nvarchar(max),
@@ -3738,11 +3739,12 @@ BEGIN
                                               WHEN @DirectoryStructureCase = 'UPPER' THEN UPPER(@CurrentDirectoryStructure) END
       END
 
-      INSERT INTO @CurrentDirectories (ID, DirectoryPath, Mirror, DirectoryNumber, CheckCompleted, CreateCompleted, CleanupCompleted)
+      INSERT INTO @CurrentDirectories (ID, DirectoryPath, Mirror, DirectoryNumber, IsSubdirectory, CheckCompleted, CreateCompleted, CleanupCompleted)
       SELECT ROW_NUMBER() OVER (ORDER BY ID),
              DirectoryPath + CASE WHEN DirectoryPath = 'NUL' THEN '' WHEN NULLIF(@CurrentDirectoryStructure,'') IS NOT NULL THEN @DirectorySeparator + @CurrentDirectoryStructure ELSE '' END,
              Mirror,
              ROW_NUMBER() OVER (PARTITION BY Mirror ORDER BY ID ASC),
+             CASE WHEN DirectoryPath = 'NUL' THEN 0 WHEN NULLIF(@CurrentDirectoryStructure,'') IS NOT NULL THEN 1 ELSE 0 END,
              0,
              0,
              0
@@ -4049,14 +4051,14 @@ BEGIN
       -- Check if the directory exists
       IF @DirectoryCheck = 'Y'
       AND (@BackupSoftware <> 'DATA_DOMAIN_BOOST' OR @BackupSoftware IS NULL)
-      AND NOT EXISTS(SELECT * FROM @CurrentDirectories WHERE DirectoryPath = 'NUL' OR DirectoryPath IN(SELECT DirectoryPath FROM @Directories))
       BEGIN
         WHILE (1 = 1)
         BEGIN
           SELECT TOP 1 @CurrentDirectoryID = ID,
                        @CurrentDirectoryPath = DirectoryPath
           FROM @CurrentDirectories
-          WHERE CheckCompleted = 0
+          WHERE IsSubdirectory = 1
+          AND CheckCompleted = 0
           ORDER BY ID ASC
 
           IF @@ROWCOUNT = 0
@@ -4085,7 +4087,6 @@ BEGIN
       -- Create directory
       IF @HostPlatform = 'Windows'
       AND (@BackupSoftware <> 'DATA_DOMAIN_BOOST' OR @BackupSoftware IS NULL)
-      AND NOT EXISTS(SELECT * FROM @CurrentDirectories WHERE DirectoryPath = 'NUL' OR DirectoryPath IN(SELECT DirectoryPath FROM @Directories))
       BEGIN
         WHILE (1 = 1)
         BEGIN
@@ -4093,7 +4094,8 @@ BEGIN
                        @CurrentDirectoryPath = DirectoryPath,
                        @CurrentDirectoryPathExists = DirectoryPathExists
           FROM @CurrentDirectories
-          WHERE CreateCompleted = 0
+          WHERE IsSubdirectory = 1
+          AND CreateCompleted = 0
           ORDER BY ID ASC
 
           IF @@ROWCOUNT = 0
@@ -4171,7 +4173,7 @@ BEGIN
       END
 
       -- Delete old backup files, before backup
-      IF (NOT EXISTS (SELECT * FROM @CurrentDirectories WHERE CreateOutput <> 0 OR CreateOutput IS NULL) OR @HostPlatform = 'Linux')
+      IF (NOT EXISTS (SELECT * FROM @CurrentDirectories WHERE IsSubdirectory = 1 AND (CreateOutput <> 0 OR CreateOutput IS NULL)) OR @HostPlatform = 'Linux')
       AND (@BackupSoftware <> 'DATA_DOMAIN_BOOST' OR @BackupSoftware IS NULL)
       AND @CurrentBackupType = @BackupType
       BEGIN
@@ -4272,7 +4274,7 @@ BEGIN
         SET @ReturnCode = @Error
         RAISERROR(@EmptyLine,10,1) WITH NOWAIT
       END
-      ELSE IF NOT EXISTS (SELECT * FROM @CurrentDirectories WHERE DirectoryPath <> 'NUL' AND DirectoryPath NOT IN(SELECT DirectoryPath FROM @Directories) AND (CreateOutput <> 0 OR CreateOutput IS NULL))
+      ELSE IF NOT EXISTS (SELECT * FROM @CurrentDirectories WHERE IsSubdirectory = 1 AND (CreateOutput <> 0 OR CreateOutput IS NULL))
       OR @HostPlatform = 'Linux'
       BEGIN
         IF @BackupSoftware IS NULL
