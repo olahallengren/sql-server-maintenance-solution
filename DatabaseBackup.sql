@@ -95,7 +95,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-12-21 13:03:48                                                               //--
+  --// Version: 2026-12-21 14:48:57                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -174,6 +174,7 @@ BEGIN
   DECLARE @CurrentFileName nvarchar(max)
   DECLARE @CurrentDirectoryID int
   DECLARE @CurrentDirectoryPath nvarchar(4000)
+  DECLARE @CurrentDirectoryPathExists bit
   DECLARE @CurrentFilePath nvarchar(max)
   DECLARE @CurrentDate datetime2
   DECLARE @CurrentDateUTC datetime2
@@ -291,8 +292,10 @@ BEGIN
                                      DirectoryPath nvarchar(max),
                                      Mirror bit,
                                      DirectoryNumber int,
+                                     DirectoryPathExists bit,
                                      CleanupDate datetime2,
                                      CleanupMode nvarchar(max),
+                                     CheckCompleted bit,
                                      CreateCompleted bit,
                                      CleanupCompleted bit,
                                      CreateOutput int,
@@ -3735,11 +3738,12 @@ BEGIN
                                               WHEN @DirectoryStructureCase = 'UPPER' THEN UPPER(@CurrentDirectoryStructure) END
       END
 
-      INSERT INTO @CurrentDirectories (ID, DirectoryPath, Mirror, DirectoryNumber, CreateCompleted, CleanupCompleted)
+      INSERT INTO @CurrentDirectories (ID, DirectoryPath, Mirror, DirectoryNumber, CheckCompleted, CreateCompleted, CleanupCompleted)
       SELECT ROW_NUMBER() OVER (ORDER BY ID),
              DirectoryPath + CASE WHEN DirectoryPath = 'NUL' THEN '' WHEN NULLIF(@CurrentDirectoryStructure,'') IS NOT NULL THEN @DirectorySeparator + @CurrentDirectoryStructure ELSE '' END,
              Mirror,
              ROW_NUMBER() OVER (PARTITION BY Mirror ORDER BY ID ASC),
+             0,
              0,
              0
       FROM @Directories
@@ -4042,6 +4046,42 @@ BEGIN
         VALUES(1, 0)
       END
 
+      -- Check if the directory exists
+      IF @DirectoryCheck = 'Y'
+      AND (@BackupSoftware <> 'DATA_DOMAIN_BOOST' OR @BackupSoftware IS NULL)
+      AND NOT EXISTS(SELECT * FROM @CurrentDirectories WHERE DirectoryPath = 'NUL' OR DirectoryPath IN(SELECT DirectoryPath FROM @Directories))
+      BEGIN
+        WHILE (1 = 1)
+        BEGIN
+          SELECT TOP 1 @CurrentDirectoryID = ID,
+                       @CurrentDirectoryPath = DirectoryPath
+          FROM @CurrentDirectories
+          WHERE CheckCompleted = 0
+          ORDER BY ID ASC
+
+          IF @@ROWCOUNT = 0
+          BEGIN
+            BREAK
+          END
+
+          INSERT INTO @DirectoryInfo (FileExists, FileIsADirectory, ParentDirectoryExists)
+          SELECT file_exists,
+                 file_is_a_directory,
+                 parent_directory_exists
+          FROM sys.dm_os_file_exists (@CurrentDirectoryPath)
+
+          UPDATE @CurrentDirectories
+          SET CheckCompleted = 1,
+              DirectoryPathExists = CASE WHEN EXISTS (SELECT * FROM @DirectoryInfo WHERE FileExists = 0 AND FileIsADirectory = 1 AND ParentDirectoryExists = 1) THEN 1 ELSE 0 END
+          WHERE ID = @CurrentDirectoryID
+
+          SET @CurrentDirectoryID = NULL
+          SET @CurrentDirectoryPath = NULL
+
+          DELETE FROM @DirectoryInfo
+        END
+      END
+
       -- Create directory
       IF @HostPlatform = 'Windows'
       AND (@BackupSoftware <> 'DATA_DOMAIN_BOOST' OR @BackupSoftware IS NULL)
@@ -4050,7 +4090,8 @@ BEGIN
         WHILE (1 = 1)
         BEGIN
           SELECT TOP 1 @CurrentDirectoryID = ID,
-                       @CurrentDirectoryPath = DirectoryPath
+                       @CurrentDirectoryPath = DirectoryPath,
+                       @CurrentDirectoryPathExists = DirectoryPathExists
           FROM @CurrentDirectories
           WHERE CreateCompleted = 0
           ORDER BY ID ASC
@@ -4060,16 +4101,7 @@ BEGIN
             BREAK
           END
 
-          IF @DirectoryCheck = 'Y'
-          BEGIN
-            INSERT INTO @DirectoryInfo (FileExists, FileIsADirectory, ParentDirectoryExists)
-            SELECT file_exists,
-                    file_is_a_directory,
-                    parent_directory_exists
-            FROM sys.dm_os_file_exists (@CurrentDirectoryPath)
-          END
-
-          IF NOT EXISTS (SELECT * FROM @DirectoryInfo WHERE FileExists = 0 AND FileIsADirectory = 1 AND ParentDirectoryExists = 1)
+          IF @CurrentDirectoryPathExists = 0 OR @CurrentDirectoryPathExists IS NULL
           BEGIN
             SET @CurrentDatabaseContext = 'master'
 
@@ -4097,13 +4129,12 @@ BEGIN
 
           SET @CurrentDirectoryID = NULL
           SET @CurrentDirectoryPath = NULL
+          SET @CurrentDirectoryPathExists = NULL
 
           SET @CurrentDatabaseContext = NULL
           SET @CurrentCommand = NULL
           SET @CurrentCommandOutput = NULL
           SET @CurrentCommandType = NULL
-
-          DELETE FROM @DirectoryInfo
         END
       END
 
@@ -4153,6 +4184,7 @@ BEGIN
           WHERE CleanupDate IS NOT NULL
           AND CleanupMode = 'BEFORE_BACKUP'
           AND CleanupCompleted = 0
+          AND (DirectoryPathExists = 1 OR DirectoryPathExists IS NULL)
           ORDER BY ID ASC
 
           IF @@ROWCOUNT = 0
