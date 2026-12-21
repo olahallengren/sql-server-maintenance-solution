@@ -10,7 +10,7 @@ License: https://ola.hallengren.com/license.html
 
 GitHub: https://github.com/olahallengren/sql-server-maintenance-solution
 
-Version: 2026-12-21 17:22:40
+Version: 2026-12-21 17:46:47
 
 You can contact me by e-mail at ola@hallengren.com.
 
@@ -133,7 +133,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-12-21 17:22:40                                                               //--
+  --// Version: 2026-12-21 17:46:47                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -494,7 +494,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-12-21 17:22:40                                                               //--
+  --// Version: 2026-12-21 17:46:47                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -573,7 +573,6 @@ BEGIN
   DECLARE @CurrentFileName nvarchar(max)
   DECLARE @CurrentDirectoryID int
   DECLARE @CurrentDirectoryPath nvarchar(4000)
-  DECLARE @CurrentDirectoryPathExists bit
   DECLARE @CurrentFilePath nvarchar(max)
   DECLARE @CurrentDate datetime2
   DECLARE @CurrentDateUTC datetime2
@@ -4490,10 +4489,10 @@ BEGIN
         WHILE (1 = 1)
         BEGIN
           SELECT TOP 1 @CurrentDirectoryID = ID,
-                       @CurrentDirectoryPath = DirectoryPath,
-                       @CurrentDirectoryPathExists = DirectoryPathExists
+                       @CurrentDirectoryPath = DirectoryPath
           FROM @CurrentDirectories
           WHERE IsSubdirectory = 1
+          AND (DirectoryPathExists = 0 OR DirectoryPathExists IS NULL)
           AND CreateCompleted = 0
           ORDER BY ID ASC
 
@@ -4502,35 +4501,24 @@ BEGIN
             BREAK
           END
 
-          IF @CurrentDirectoryPathExists = 0 OR @CurrentDirectoryPathExists IS NULL
-          BEGIN
-            SET @CurrentDatabaseContext = 'master'
+          SET @CurrentDatabaseContext = 'master'
 
-            SET @CurrentCommandType = 'xp_create_subdir'
+          SET @CurrentCommandType = 'xp_create_subdir'
 
-            SET @CurrentCommand = 'DECLARE @ReturnCode int EXECUTE @ReturnCode = dbo.xp_create_subdir N''' + REPLACE(@CurrentDirectoryPath,'''','''''') + ''' IF @ReturnCode <> 0 OR @ReturnCode IS NULL RAISERROR(''Error creating directory.'', 16, 1)'
+          SET @CurrentCommand = 'DECLARE @ReturnCode int EXECUTE @ReturnCode = dbo.xp_create_subdir N''' + REPLACE(@CurrentDirectoryPath,'''','''''') + ''' IF @ReturnCode <> 0 OR @ReturnCode IS NULL RAISERROR(''Error creating directory.'', 16, 1)'
 
-            EXECUTE @CurrentCommandOutput = dbo.CommandExecute @DatabaseContext = @CurrentDatabaseContext, @Command = @CurrentCommand, @CommandType = @CurrentCommandType, @Mode = 1, @DatabaseName = @CurrentDatabaseName, @LogToTable = @LogToTable, @Execute = @Execute
-            SET @Error = @@ERROR
-            IF @Error <> 0 SET @CurrentCommandOutput = @Error
-            IF @CurrentCommandOutput <> 0 SET @ReturnCode = @CurrentCommandOutput
+          EXECUTE @CurrentCommandOutput = dbo.CommandExecute @DatabaseContext = @CurrentDatabaseContext, @Command = @CurrentCommand, @CommandType = @CurrentCommandType, @Mode = 1, @DatabaseName = @CurrentDatabaseName, @LogToTable = @LogToTable, @Execute = @Execute
+          SET @Error = @@ERROR
+          IF @Error <> 0 SET @CurrentCommandOutput = @Error
+          IF @CurrentCommandOutput <> 0 SET @ReturnCode = @CurrentCommandOutput
 
-            UPDATE @CurrentDirectories
-            SET CreateCompleted = 1,
-                CreateOutput = @CurrentCommandOutput
-            WHERE ID = @CurrentDirectoryID
-          END
-          ELSE
-          BEGIN
-            UPDATE @CurrentDirectories
-            SET CreateCompleted = 1,
-                CreateOutput = 0
-            WHERE ID = @CurrentDirectoryID
-          END
+          UPDATE @CurrentDirectories
+          SET CreateCompleted = 1,
+              CreateOutput = @CurrentCommandOutput
+          WHERE ID = @CurrentDirectoryID
 
           SET @CurrentDirectoryID = NULL
           SET @CurrentDirectoryPath = NULL
-          SET @CurrentDirectoryPathExists = NULL
 
           SET @CurrentDatabaseContext = NULL
           SET @CurrentCommand = NULL
@@ -4572,7 +4560,7 @@ BEGIN
       END
 
       -- Delete old backup files, before backup
-      IF (NOT EXISTS (SELECT * FROM @CurrentDirectories WHERE IsSubdirectory = 1 AND (CreateOutput <> 0 OR CreateOutput IS NULL)) OR @HostPlatform = 'Linux')
+      IF (NOT EXISTS (SELECT * FROM @CurrentDirectories WHERE IsSubdirectory = 1 AND (DirectoryPathExists = 0 OR DirectoryPathExists IS NULL) AND (CreateOutput <> 0 OR CreateOutput IS NULL)) OR @HostPlatform = 'Linux')
       AND (@BackupSoftware <> 'DATA_DOMAIN_BOOST' OR @BackupSoftware IS NULL)
       AND @CurrentBackupType = @BackupType
       BEGIN
@@ -4673,7 +4661,7 @@ BEGIN
         SET @ReturnCode = @Error
         RAISERROR(@EmptyLine,10,1) WITH NOWAIT
       END
-      ELSE IF NOT EXISTS (SELECT * FROM @CurrentDirectories WHERE IsSubdirectory = 1 AND (CreateOutput <> 0 OR CreateOutput IS NULL))
+      ELSE IF NOT EXISTS (SELECT * FROM @CurrentDirectories WHERE IsSubdirectory = 1 AND (DirectoryPathExists = 0 OR DirectoryPathExists IS NULL) AND (CreateOutput <> 0 OR CreateOutput IS NULL))
       OR @HostPlatform = 'Linux'
       BEGIN
         IF @BackupSoftware IS NULL
@@ -5366,7 +5354,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-12-21 17:22:40                                                               //--
+  --// Version: 2026-12-21 17:46:47                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -7528,7 +7516,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-12-21 17:22:40                                                               //--
+  --// Version: 2026-12-21 17:46:47                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
