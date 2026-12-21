@@ -10,7 +10,7 @@ License: https://ola.hallengren.com/license.html
 
 GitHub: https://github.com/olahallengren/sql-server-maintenance-solution
 
-Version: 2026-12-21 11:12:07
+Version: 2026-12-21 17:46:47
 
 You can contact me by e-mail at ola@hallengren.com.
 
@@ -133,7 +133,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-12-21 11:12:07                                                               //--
+  --// Version: 2026-12-21 17:46:47                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -494,7 +494,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-12-21 11:12:07                                                               //--
+  --// Version: 2026-12-21 17:46:47                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -528,6 +528,7 @@ BEGIN
   DECLARE @ContainedAvailabilityGroupListenerConnection bit
   DECLARE @IsSysadmin bit = IS_SRVROLEMEMBER('sysadmin')
   DECLARE @DirectorySeparator nvarchar(max)
+  DECLARE @MaxFilePathLength int
 
   DECLARE @Updated bit
 
@@ -689,8 +690,11 @@ BEGIN
                                      DirectoryPath nvarchar(max),
                                      Mirror bit,
                                      DirectoryNumber int,
+                                     IsSubdirectory bit,
+                                     DirectoryPathExists bit,
                                      CleanupDate datetime2,
                                      CleanupMode nvarchar(max),
+                                     CheckCompleted bit,
                                      CreateCompleted bit,
                                      CleanupCompleted bit,
                                      CreateOutput int,
@@ -1667,6 +1671,16 @@ BEGIN
   UPDATE @URLs
   SET DirectoryPath = LEFT(DirectoryPath,LEN(DirectoryPath) - 1)
   WHERE RIGHT(DirectoryPath,1) = @DirectorySeparator
+
+  ----------------------------------------------------------------------------------------------------
+  --// Get maximum file path length                                                               //--
+  ----------------------------------------------------------------------------------------------------
+
+  SELECT @MaxFilePathLength = CASE
+  WHEN @URL IS NOT NULL THEN 259
+  WHEN @HostPlatform = 'Windows' THEN 259
+  WHEN @HostPlatform = 'Linux' THEN 257
+  END
 
   ----------------------------------------------------------------------------------------------------
   --// Get file extension                                                                         //--
@@ -4123,11 +4137,13 @@ BEGIN
                                               WHEN @DirectoryStructureCase = 'UPPER' THEN UPPER(@CurrentDirectoryStructure) END
       END
 
-      INSERT INTO @CurrentDirectories (ID, DirectoryPath, Mirror, DirectoryNumber, CreateCompleted, CleanupCompleted)
+      INSERT INTO @CurrentDirectories (ID, DirectoryPath, Mirror, DirectoryNumber, IsSubdirectory, CheckCompleted, CreateCompleted, CleanupCompleted)
       SELECT ROW_NUMBER() OVER (ORDER BY ID),
              DirectoryPath + CASE WHEN DirectoryPath = 'NUL' THEN '' WHEN NULLIF(@CurrentDirectoryStructure,'') IS NOT NULL THEN @DirectorySeparator + @CurrentDirectoryStructure ELSE '' END,
              Mirror,
              ROW_NUMBER() OVER (PARTITION BY Mirror ORDER BY ID ASC),
+             CASE WHEN DirectoryPath = 'NUL' THEN 0 WHEN NULLIF(@CurrentDirectoryStructure,'') IS NOT NULL THEN 1 ELSE 0 END,
+             0,
              0,
              0
       FROM @Directories
@@ -4287,10 +4303,10 @@ BEGIN
       END
       + LEN(REPLACE(REPLACE(@CurrentDatabaseFileName,'{DatabaseName}',@CurrentDatabaseNameFS), '{FileNumber}', CASE WHEN @CurrentNumberOfFiles >= 1 AND @CurrentNumberOfFiles <= 9 THEN '1' WHEN @CurrentNumberOfFiles >= 10 THEN '01' ELSE '' END))
 
-      -- The maximum length of a backup device is 259 characters
-      IF @CurrentMaxFilePathLength > 259
+      -- The maximum length of a backup device is 259 characters on Windows and 257 characters on Linux
+      IF @CurrentMaxFilePathLength > @MaxFilePathLength
       BEGIN
-        SET @CurrentDatabaseFileName = REPLACE(@CurrentDatabaseFileName,'{DatabaseName}',LEFT(@CurrentDatabaseNameFS,CASE WHEN (LEN(@CurrentDatabaseNameFS) + 259 - @CurrentMaxFilePathLength - 3) < 20 THEN 20 ELSE (LEN(@CurrentDatabaseNameFS) + 259 - @CurrentMaxFilePathLength - 3) END) + '...')
+        SET @CurrentDatabaseFileName = REPLACE(@CurrentDatabaseFileName,'{DatabaseName}',LEFT(@CurrentDatabaseNameFS,CASE WHEN (LEN(@CurrentDatabaseNameFS) + @MaxFilePathLength - @CurrentMaxFilePathLength - 3) < 20 THEN 20 ELSE (LEN(@CurrentDatabaseNameFS) + @MaxFilePathLength - @CurrentMaxFilePathLength - 3) END) + '...')
       END
       ELSE
       BEGIN
@@ -4299,8 +4315,8 @@ BEGIN
 
       IF @FileNameCase IS NOT NULL
       BEGIN
-        SET @CurrentDatabaseFileName = CASE WHEN @FileNameCase = 'LOWER' THEN LOWER(@CurrentDatabaseFileName)
-                                            WHEN @FileNameCase = 'UPPER' THEN UPPER(@CurrentDatabaseFileName) END
+        SET @CurrentDatabaseFileName = CASE WHEN @FileNameCase = 'LOWER' THEN REPLACE(LOWER(@CurrentDatabaseFileName),LOWER('{FileNumber}'),'{FileNumber}')
+                                            WHEN @FileNameCase = 'UPPER' THEN REPLACE(UPPER(@CurrentDatabaseFileName),UPPER('{FileNumber}'),'{FileNumber}') END
       END
 
       IF EXISTS (SELECT * FROM @CurrentDirectories WHERE Mirror = 0)
@@ -4430,17 +4446,17 @@ BEGIN
         VALUES(1, 0)
       END
 
-      -- Create directory
-      IF @HostPlatform = 'Windows'
+      -- Check if the directory exists
+      IF @DirectoryCheck = 'Y'
       AND (@BackupSoftware <> 'DATA_DOMAIN_BOOST' OR @BackupSoftware IS NULL)
-      AND NOT EXISTS(SELECT * FROM @CurrentDirectories WHERE DirectoryPath = 'NUL' OR DirectoryPath IN(SELECT DirectoryPath FROM @Directories))
       BEGIN
         WHILE (1 = 1)
         BEGIN
           SELECT TOP 1 @CurrentDirectoryID = ID,
                        @CurrentDirectoryPath = DirectoryPath
           FROM @CurrentDirectories
-          WHERE CreateCompleted = 0
+          WHERE IsSubdirectory = 1
+          AND CheckCompleted = 0
           ORDER BY ID ASC
 
           IF @@ROWCOUNT = 0
@@ -4448,40 +4464,58 @@ BEGIN
             BREAK
           END
 
-          IF @DirectoryCheck = 'Y'
+          INSERT INTO @DirectoryInfo (FileExists, FileIsADirectory, ParentDirectoryExists)
+          SELECT file_exists,
+                 file_is_a_directory,
+                 parent_directory_exists
+          FROM sys.dm_os_file_exists (@CurrentDirectoryPath)
+
+          UPDATE @CurrentDirectories
+          SET CheckCompleted = 1,
+              DirectoryPathExists = CASE WHEN EXISTS (SELECT * FROM @DirectoryInfo WHERE FileExists = 0 AND FileIsADirectory = 1 AND ParentDirectoryExists = 1) THEN 1 ELSE 0 END
+          WHERE ID = @CurrentDirectoryID
+
+          SET @CurrentDirectoryID = NULL
+          SET @CurrentDirectoryPath = NULL
+
+          DELETE FROM @DirectoryInfo
+        END
+      END
+
+      -- Create directory
+      IF @HostPlatform = 'Windows'
+      AND (@BackupSoftware <> 'DATA_DOMAIN_BOOST' OR @BackupSoftware IS NULL)
+      BEGIN
+        WHILE (1 = 1)
+        BEGIN
+          SELECT TOP 1 @CurrentDirectoryID = ID,
+                       @CurrentDirectoryPath = DirectoryPath
+          FROM @CurrentDirectories
+          WHERE IsSubdirectory = 1
+          AND (DirectoryPathExists = 0 OR DirectoryPathExists IS NULL)
+          AND CreateCompleted = 0
+          ORDER BY ID ASC
+
+          IF @@ROWCOUNT = 0
           BEGIN
-            INSERT INTO @DirectoryInfo (FileExists, FileIsADirectory, ParentDirectoryExists)
-            SELECT file_exists,
-                    file_is_a_directory,
-                    parent_directory_exists
-            FROM sys.dm_os_file_exists (@CurrentDirectoryPath)
+            BREAK
           END
 
-          IF NOT EXISTS (SELECT * FROM @DirectoryInfo WHERE FileExists = 0 AND FileIsADirectory = 1 AND ParentDirectoryExists = 1)
-          BEGIN
-            SET @CurrentDatabaseContext = 'master'
+          SET @CurrentDatabaseContext = 'master'
 
-            SET @CurrentCommandType = 'xp_create_subdir'
+          SET @CurrentCommandType = 'xp_create_subdir'
 
-            SET @CurrentCommand = 'DECLARE @ReturnCode int EXECUTE @ReturnCode = dbo.xp_create_subdir N''' + REPLACE(@CurrentDirectoryPath,'''','''''') + ''' IF @ReturnCode <> 0 OR @ReturnCode IS NULL RAISERROR(''Error creating directory.'', 16, 1)'
+          SET @CurrentCommand = 'DECLARE @ReturnCode int EXECUTE @ReturnCode = dbo.xp_create_subdir N''' + REPLACE(@CurrentDirectoryPath,'''','''''') + ''' IF @ReturnCode <> 0 OR @ReturnCode IS NULL RAISERROR(''Error creating directory.'', 16, 1)'
 
-            EXECUTE @CurrentCommandOutput = dbo.CommandExecute @DatabaseContext = @CurrentDatabaseContext, @Command = @CurrentCommand, @CommandType = @CurrentCommandType, @Mode = 1, @DatabaseName = @CurrentDatabaseName, @LogToTable = @LogToTable, @Execute = @Execute
-            SET @Error = @@ERROR
-            IF @Error <> 0 SET @CurrentCommandOutput = @Error
-            IF @CurrentCommandOutput <> 0 SET @ReturnCode = @CurrentCommandOutput
+          EXECUTE @CurrentCommandOutput = dbo.CommandExecute @DatabaseContext = @CurrentDatabaseContext, @Command = @CurrentCommand, @CommandType = @CurrentCommandType, @Mode = 1, @DatabaseName = @CurrentDatabaseName, @LogToTable = @LogToTable, @Execute = @Execute
+          SET @Error = @@ERROR
+          IF @Error <> 0 SET @CurrentCommandOutput = @Error
+          IF @CurrentCommandOutput <> 0 SET @ReturnCode = @CurrentCommandOutput
 
-            UPDATE @CurrentDirectories
-            SET CreateCompleted = 1,
-                CreateOutput = @CurrentCommandOutput
-            WHERE ID = @CurrentDirectoryID
-          END
-          ELSE
-          BEGIN
-            UPDATE @CurrentDirectories
-            SET CreateCompleted = 1,
-                CreateOutput = 0
-            WHERE ID = @CurrentDirectoryID
-          END
+          UPDATE @CurrentDirectories
+          SET CreateCompleted = 1,
+              CreateOutput = @CurrentCommandOutput
+          WHERE ID = @CurrentDirectoryID
 
           SET @CurrentDirectoryID = NULL
           SET @CurrentDirectoryPath = NULL
@@ -4490,8 +4524,6 @@ BEGIN
           SET @CurrentCommand = NULL
           SET @CurrentCommandOutput = NULL
           SET @CurrentCommandType = NULL
-
-          DELETE FROM @DirectoryInfo
         END
       END
 
@@ -4528,7 +4560,7 @@ BEGIN
       END
 
       -- Delete old backup files, before backup
-      IF (NOT EXISTS (SELECT * FROM @CurrentDirectories WHERE CreateOutput <> 0 OR CreateOutput IS NULL) OR @HostPlatform = 'Linux')
+      IF (NOT EXISTS (SELECT * FROM @CurrentDirectories WHERE IsSubdirectory = 1 AND (DirectoryPathExists = 0 OR DirectoryPathExists IS NULL) AND (CreateOutput <> 0 OR CreateOutput IS NULL)) OR @HostPlatform = 'Linux')
       AND (@BackupSoftware <> 'DATA_DOMAIN_BOOST' OR @BackupSoftware IS NULL)
       AND @CurrentBackupType = @BackupType
       BEGIN
@@ -4541,6 +4573,7 @@ BEGIN
           WHERE CleanupDate IS NOT NULL
           AND CleanupMode = 'BEFORE_BACKUP'
           AND CleanupCompleted = 0
+          AND (DirectoryPathExists = 1 OR DirectoryPathExists IS NULL)
           ORDER BY ID ASC
 
           IF @@ROWCOUNT = 0
@@ -4628,7 +4661,7 @@ BEGIN
         SET @ReturnCode = @Error
         RAISERROR(@EmptyLine,10,1) WITH NOWAIT
       END
-      ELSE IF NOT EXISTS (SELECT * FROM @CurrentDirectories WHERE DirectoryPath <> 'NUL' AND DirectoryPath NOT IN(SELECT DirectoryPath FROM @Directories) AND (CreateOutput <> 0 OR CreateOutput IS NULL))
+      ELSE IF NOT EXISTS (SELECT * FROM @CurrentDirectories WHERE IsSubdirectory = 1 AND (DirectoryPathExists = 0 OR DirectoryPathExists IS NULL) AND (CreateOutput <> 0 OR CreateOutput IS NULL))
       OR @HostPlatform = 'Linux'
       BEGIN
         IF @BackupSoftware IS NULL
@@ -5321,7 +5354,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-12-21 11:12:07                                                               //--
+  --// Version: 2026-12-21 17:46:47                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -7483,7 +7516,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-12-21 11:12:07                                                               //--
+  --// Version: 2026-12-21 17:46:47                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
