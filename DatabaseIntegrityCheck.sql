@@ -41,7 +41,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-12-20 19:06:03                                                               //--
+  --// Version: 2026-12-21 11:12:07                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -397,10 +397,22 @@ BEGIN
     VALUES('The table Queue is missing. It is required when @DatabasesInParallel = ''Y''. Download https://ola.hallengren.com/scripts/Queue.sql', 16, 1)
   END
 
+  IF @DatabasesInParallel = 'Y' AND EXISTS (SELECT * FROM sys.objects objects INNER JOIN sys.schemas schemas ON objects.[schema_id] = schemas.[schema_id] INNER JOIN sys.columns columns ON objects.[object_id] = columns.[object_id] INNER JOIN sys.types types ON columns.system_type_id = types.user_type_id WHERE objects.[type] = 'U' AND schemas.[name] = 'dbo' AND objects.[name] = 'Queue' AND columns.[name] = 'QueueStartTime' AND types.[name] <> 'datetime2')
+  BEGIN
+    INSERT INTO @Errors ([Message], Severity, [State])
+    VALUES('The table Queue needs to be updated. Download https://ola.hallengren.com/scripts/Queue.sql', 16, 1)
+  END
+
   IF @DatabasesInParallel = 'Y' AND NOT EXISTS (SELECT * FROM sys.objects objects INNER JOIN sys.schemas schemas ON objects.[schema_id] = schemas.[schema_id] WHERE objects.[type] = 'U' AND schemas.[name] = 'dbo' AND objects.[name] = 'QueueDatabase')
   BEGIN
     INSERT INTO @Errors ([Message], Severity, [State])
     VALUES('The table QueueDatabase is missing. It is required when @DatabasesInParallel = ''Y''. Download https://ola.hallengren.com/scripts/QueueDatabase.sql', 16, 1)
+  END
+
+  IF @DatabasesInParallel = 'Y' AND EXISTS (SELECT * FROM sys.objects objects INNER JOIN sys.schemas schemas ON objects.[schema_id] = schemas.[schema_id] INNER JOIN sys.columns columns ON objects.[object_id] = columns.[object_id] INNER JOIN sys.types types ON columns.system_type_id = types.user_type_id WHERE objects.[type] = 'U' AND schemas.[name] = 'dbo' AND objects.[name] = 'QueueDatabase' AND columns.[name] IN('DatabaseStartTime','DatabaseEndTime') AND types.[name] <> 'datetime2')
+  BEGIN
+    INSERT INTO @Errors ([Message], Severity, [State])
+    VALUES('The table QueueDatabase needs to be updated. Download https://ola.hallengren.com/scripts/QueueDatabase.sql', 16, 1)
   END
 
   IF @@TRANCOUNT <> 0
@@ -2031,7 +2043,7 @@ BEGIN
       END
 
       -- Check catalog
-      IF EXISTS(SELECT * FROM @SelectedCheckCommands WHERE CheckCommand = 'CHECKCATALOG') AND (@CurrentAvailabilityGroupRole = 'PRIMARY' OR @CurrentAvailabilityGroupRole IS NULL) AND (@CurrentDistributedAvailabilityGroupRole = 'PRIMARY' OR @CurrentDistributedAvailabilityGroupRole IS NULL) AND (SYSDATETIME() < DATEADD(SECOND,@TimeLimit,@StartTime) OR @TimeLimit IS NULL)
+      IF EXISTS(SELECT * FROM @SelectedCheckCommands WHERE CheckCommand = 'CHECKCATALOG') AND (@CurrentAvailabilityGroupRole = 'PRIMARY' OR @CurrentAvailabilityGroupRole IS NULL) AND (@CurrentDistributedAvailabilityGroupRole = 'PRIMARY' OR @CurrentDistributedAvailabilityGroupRole IS NULL) AND @CurrentIsReadOnly = 0 AND @CurrentInStandby = 0 AND @CurrentDatabaseState = 'ONLINE' AND (SYSDATETIME() < DATEADD(SECOND,@TimeLimit,@StartTime) OR @TimeLimit IS NULL)
       BEGIN
         SET @CurrentDatabaseContext = CASE WHEN @EngineEdition = 5 THEN @CurrentDatabaseName ELSE 'master' END
 

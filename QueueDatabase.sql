@@ -28,4 +28,14 @@ GO
 IF  EXISTS (SELECT * FROM sys.foreign_keys WHERE object_id = OBJECT_ID(N'[dbo].[FK_QueueDatabase_Queue]') AND parent_object_id = OBJECT_ID(N'[dbo].[QueueDatabase]'))
 ALTER TABLE [dbo].[QueueDatabase] CHECK CONSTRAINT [FK_QueueDatabase_Queue]
 GO
+IF EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[QueueDatabase]') AND name = N'DatabaseStartTime' AND system_type_id <> TYPE_ID(N'datetime2'))
+BEGIN
+ALTER TABLE [dbo].[QueueDatabase] ALTER COLUMN [DatabaseStartTime] [datetime2](7) NULL
+END
+GO
+IF EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[QueueDatabase]') AND name = N'DatabaseEndTime' AND system_type_id <> TYPE_ID(N'datetime2'))
+BEGIN
+ALTER TABLE [dbo].[QueueDatabase] ALTER COLUMN [DatabaseEndTime] [datetime2](7) NULL
+END
+GO
 

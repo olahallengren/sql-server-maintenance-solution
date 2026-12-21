@@ -20,4 +20,9 @@ CREATE TABLE [dbo].[Queue](
 )
 END
 GO
+IF EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[Queue]') AND name = N'QueueStartTime' AND system_type_id <> TYPE_ID(N'datetime2'))
+BEGIN
+ALTER TABLE [dbo].[Queue] ALTER COLUMN [QueueStartTime] [datetime2](7) NULL
+END
+GO
 
