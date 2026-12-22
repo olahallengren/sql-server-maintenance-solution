@@ -95,7 +95,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-12-21 20:57:54                                                               //--
+  --// Version: 2026-12-21 22:59:03                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -700,6 +700,14 @@ BEGIN
   WHERE [name] <> 'tempdb'
   AND source_database_id IS NULL
   ORDER BY [name] ASC
+
+  -- Trailing periods are not used in directory names on Windows
+  WHILE EXISTS (SELECT * FROM @tmpDatabases WHERE RIGHT(DatabaseNameFS,1) = '.')
+  BEGIN
+    UPDATE @tmpDatabases
+    SET DatabaseNameFS = RTRIM(LEFT(DatabaseNameFS,LEN(DatabaseNameFS) - 1))
+    WHERE RIGHT(DatabaseNameFS,1) = '.'
+  END
 
   UPDATE tmpDatabases
   SET AvailabilityGroup = CASE WHEN EXISTS (SELECT * FROM @tmpDatabasesAvailabilityGroups WHERE DatabaseName = tmpDatabases.DatabaseName) THEN 1 ELSE 0 END

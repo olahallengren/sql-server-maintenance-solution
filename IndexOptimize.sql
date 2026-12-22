@@ -56,7 +56,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-12-21 20:57:54                                                               //--
+  --// Version: 2026-12-21 22:59:03                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -931,6 +931,7 @@ BEGIN
   --// Select actions                                                                             //--
   ----------------------------------------------------------------------------------------------------
 
+  SET @FragmentationLow = REPLACE(@FragmentationLow, ',', @StringDelimiter)
   SET @FragmentationLow = REPLACE(@FragmentationLow, @StringDelimiter + ' ', @StringDelimiter);
 
   WITH FragmentationLow (StartPosition, EndPosition, [Action]) AS
@@ -953,6 +954,7 @@ BEGIN
   FROM FragmentationLow
   OPTION (MAXRECURSION 0)
 
+  SET @FragmentationMedium = REPLACE(@FragmentationMedium, ',', @StringDelimiter)
   SET @FragmentationMedium = REPLACE(@FragmentationMedium, @StringDelimiter + ' ', @StringDelimiter);
 
   WITH FragmentationMedium (StartPosition, EndPosition, [Action]) AS
@@ -975,6 +977,7 @@ BEGIN
   FROM FragmentationMedium
   OPTION (MAXRECURSION 0)
 
+  SET @FragmentationHigh = REPLACE(@FragmentationHigh, ',', @StringDelimiter)
   SET @FragmentationHigh = REPLACE(@FragmentationHigh, @StringDelimiter + ' ', @StringDelimiter);
 
   WITH FragmentationHigh (StartPosition, EndPosition, [Action]) AS

@@ -10,7 +10,7 @@ License: https://ola.hallengren.com/license.html
 
 GitHub: https://github.com/olahallengren/sql-server-maintenance-solution
 
-Version: 2026-12-21 20:57:54
+Version: 2026-12-21 22:59:03
 
 You can contact me by e-mail at ola@hallengren.com.
 
@@ -133,7 +133,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-12-21 20:57:54                                                               //--
+  --// Version: 2026-12-21 22:59:03                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -494,7 +494,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-12-21 20:57:54                                                               //--
+  --// Version: 2026-12-21 22:59:03                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -1099,6 +1099,14 @@ BEGIN
   WHERE [name] <> 'tempdb'
   AND source_database_id IS NULL
   ORDER BY [name] ASC
+
+  -- Trailing periods are not used in directory names on Windows
+  WHILE EXISTS (SELECT * FROM @tmpDatabases WHERE RIGHT(DatabaseNameFS,1) = '.')
+  BEGIN
+    UPDATE @tmpDatabases
+    SET DatabaseNameFS = RTRIM(LEFT(DatabaseNameFS,LEN(DatabaseNameFS) - 1))
+    WHERE RIGHT(DatabaseNameFS,1) = '.'
+  END
 
   UPDATE tmpDatabases
   SET AvailabilityGroup = CASE WHEN EXISTS (SELECT * FROM @tmpDatabasesAvailabilityGroups WHERE DatabaseName = tmpDatabases.DatabaseName) THEN 1 ELSE 0 END
@@ -5354,7 +5362,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-12-21 20:57:54                                                               //--
+  --// Version: 2026-12-21 22:59:03                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -7516,7 +7524,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-12-21 20:57:54                                                               //--
+  --// Version: 2026-12-21 22:59:03                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -8391,6 +8399,7 @@ BEGIN
   --// Select actions                                                                             //--
   ----------------------------------------------------------------------------------------------------
 
+  SET @FragmentationLow = REPLACE(@FragmentationLow, ',', @StringDelimiter)
   SET @FragmentationLow = REPLACE(@FragmentationLow, @StringDelimiter + ' ', @StringDelimiter);
 
   WITH FragmentationLow (StartPosition, EndPosition, [Action]) AS
@@ -8413,6 +8422,7 @@ BEGIN
   FROM FragmentationLow
   OPTION (MAXRECURSION 0)
 
+  SET @FragmentationMedium = REPLACE(@FragmentationMedium, ',', @StringDelimiter)
   SET @FragmentationMedium = REPLACE(@FragmentationMedium, @StringDelimiter + ' ', @StringDelimiter);
 
   WITH FragmentationMedium (StartPosition, EndPosition, [Action]) AS
@@ -8435,6 +8445,7 @@ BEGIN
   FROM FragmentationMedium
   OPTION (MAXRECURSION 0)
 
+  SET @FragmentationHigh = REPLACE(@FragmentationHigh, ',', @StringDelimiter)
   SET @FragmentationHigh = REPLACE(@FragmentationHigh, @StringDelimiter + ' ', @StringDelimiter);
 
   WITH FragmentationHigh (StartPosition, EndPosition, [Action]) AS
