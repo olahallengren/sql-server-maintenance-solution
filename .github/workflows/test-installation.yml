@@ -1,6 +1,7 @@
 name: Test installation
 
 # Installs MaintenanceSolution.sql on SQL Server 2017, 2019, 2022, and 2025, each with a case-insensitive and a case-sensitive server collation, for every pull request to main.
+# Each version is tested with all the editions that are free to use for testing. SQL Server 2025 has two Developer Editions, one for Enterprise and one for Standard.
 # SQL Server runs in the container images that Microsoft publishes, so this is a test on SQL Server on Linux.
 
 on:
@@ -17,23 +18,29 @@ permissions:
 
 jobs:
   install:
-    name: SQL Server ${{ matrix.version }}, ${{ matrix.collation }}
+    name: SQL Server ${{ matrix.server.version }}, ${{ matrix.server.edition }}, ${{ matrix.collation }}
     runs-on: ubuntu-latest
     timeout-minutes: 15           # stops a job that hangs
     strategy:
       fail-fast: false            # every combination runs to the end, so one failure does not hide another
       matrix:
-        version:
-          - 2017
-          - 2019
-          - 2022
-          - 2025
+        server:
+          - { version: 2017, edition: Developer }
+          - { version: 2017, edition: Express }
+          - { version: 2019, edition: Developer }
+          - { version: 2019, edition: Express }
+          - { version: 2022, edition: Developer }
+          - { version: 2022, edition: Express }
+          - { version: 2025, edition: EnterpriseDeveloper }
+          - { version: 2025, edition: StandardDeveloper }
+          - { version: 2025, edition: Express }
         collation:
           - SQL_Latin1_General_CP1_CI_AS
           - SQL_Latin1_General_CP1_CS_AS
     env:
-      IMAGE: mcr.microsoft.com/mssql/server:${{ matrix.version }}-latest   # the latest update of each version
+      IMAGE: mcr.microsoft.com/mssql/server:${{ matrix.server.version }}-latest   # the latest update of each version
       COLLATION: ${{ matrix.collation }}
+      EDITION: ${{ matrix.server.edition }}
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
@@ -82,10 +89,10 @@ jobs:
             SA_PASSWORD="Aa1-$(openssl rand -hex 16)"
             echo "::add-mask::$SA_PASSWORD"
 
-            # ACCEPT_EULA=Y accepts the SQL Server license terms. MSSQL_PID=Developer selects the free Developer Edition.
+            # ACCEPT_EULA=Y accepts the SQL Server license terms. MSSQL_PID selects the edition.
             docker run --detach --name sqlserver \
               --env ACCEPT_EULA=Y \
-              --env MSSQL_PID=Developer \
+              --env MSSQL_PID="$EDITION" \
               --env MSSQL_SA_PASSWORD="$SA_PASSWORD" \
               --env MSSQL_COLLATION="$COLLATION" \
               "$IMAGE"
@@ -118,9 +125,18 @@ jobs:
           echo "SQL Server could not be started."
           exit 1
 
-      - name: Show the version and the server collation
+      - name: Show the version and the server collation, and check the edition
         run: |
+          set -euo pipefail
+
           container-sqlcmd -W -h -1 -Q "SET NOCOUNT ON; SELECT @@VERSION; SELECT 'Server collation: ' + CAST(SERVERPROPERTY('Collation') AS nvarchar(128))"
+
+          case "$EDITION" in
+            Developer | EnterpriseDeveloper) ENGINE_EDITION=3 ;;   # has the features of the Enterprise Edition
+            StandardDeveloper)               ENGINE_EDITION=2 ;;   # has the features of the Standard Edition
+            Express)                         ENGINE_EDITION=4 ;;
+          esac
+          container-sqlcmd -Q "IF CAST(SERVERPROPERTY('EngineEdition') AS int) <> $ENGINE_EDITION RAISERROR('The edition is not $EDITION.',16,1)"
 
       - name: Install MaintenanceSolution.sql
         run: |
@@ -137,8 +153,13 @@ jobs:
           container-sqlcmd -W -Q "SET NOCOUNT ON; SELECT name AS [Object], type_desc AS [Type] FROM master.sys.objects WHERE name IN ('CommandLog', 'CommandExecute', 'DatabaseBackup', 'DatabaseIntegrityCheck', 'IndexOptimize') ORDER BY name"
           container-sqlcmd -Q "IF (SELECT COUNT(*) FROM master.sys.objects WHERE (name = 'CommandLog' AND type = 'U') OR (name IN ('CommandExecute', 'DatabaseBackup', 'DatabaseIntegrityCheck', 'IndexOptimize') AND type = 'P')) <> 5 RAISERROR('One or more of the objects were not created.',16,1)"
 
+          # SQL Server Express does not have SQL Server Agent, so no jobs are created there.
           container-sqlcmd -W -Q "SET NOCOUNT ON; SELECT name AS [Job] FROM msdb.dbo.sysjobs ORDER BY name"
-          container-sqlcmd -Q "IF NOT EXISTS (SELECT * FROM msdb.dbo.sysjobs) RAISERROR('No jobs were created.',16,1)"
+          if [ "$EDITION" = "Express" ]; then
+            container-sqlcmd -Q "IF EXISTS (SELECT * FROM msdb.dbo.sysjobs) RAISERROR('Jobs were created on SQL Server Express.',16,1)"
+          else
+            container-sqlcmd -Q "IF NOT EXISTS (SELECT * FROM msdb.dbo.sysjobs) RAISERROR('No jobs were created.',16,1)"
+          fi
 
       - name: Show the SQL Server error log
         if: failure()             # only when one of the steps above has failed, to help find the reason
