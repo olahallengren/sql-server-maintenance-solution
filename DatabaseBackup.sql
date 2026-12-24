@@ -95,7 +95,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-12-24 23:14:08                                                               //--
+  --// Version: 2026-12-24 23:24:27                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -4425,7 +4425,6 @@ BEGIN
 
           SET @CurrentCommandType = 'sqlbackup'
 
-          -- In Redgate SQL Backup Pro the command is in a string, so a single quote in the encryption key has to be doubled once more
           SET @CurrentEncryptionKey = @EncryptionKeyEscaped
 
           SELECT @CurrentCommand = CASE
@@ -4663,7 +4662,6 @@ BEGIN
 
             SET @CurrentCommandType = 'sqlbackup'
 
-            -- In sqlbackup the command is in a string, so a single quote in the encryption key has to be doubled once more
             SET @CurrentEncryptionKey = @EncryptionKeyEscaped
 
             SET @CurrentCommand = 'RESTORE VERIFYONLY FROM'
