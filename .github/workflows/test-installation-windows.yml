@@ -4,7 +4,7 @@ name: Test installation on Windows
 # Each version is tested with all the editions that are free to use for testing. SQL Server 2025 has two Developer Editions, one for Enterprise and one for Standard.
 # There are no container images for SQL Server on Windows, so the setup media is downloaded from Microsoft and SQL Server is installed on the runner in every job.
 # The latest update of each version is downloaded as well and is installed together with SQL Server. That is the latest cumulative update, with the latest security update for it when there is one.
-# Some runners have a system drive with a sector size that SQL Server cannot use. On such a runner, SQL Server is installed on another drive.
+# Some runners have a system drive with a sector size that SQL Server cannot use, so SQL Server is installed on the D drive in every job.
 # That takes several minutes, so this workflow is started manually and is not a required check.
 
 on:
@@ -23,13 +23,13 @@ jobs:
       fail-fast: false            # every combination runs to the end, so one failure does not hide another
       matrix:
         server:
-          # os is the runner image. SQL Server 2017 and 2019 are installed on Windows Server 2022, and SQL Server 2022 and 2025 on Windows Server 2025.
+          # os is the runner image. All the versions are installed on Windows Server 2025.
           # media is the setup media: an ISO file for the Developer Editions, and a self-extracting file for Express. It is downloaded directly, in the same way for all the versions and editions.
           # update is the page in the Microsoft Download Center that always has the latest cumulative update of the version. It is the second choice for the update.
-          - { version: 2017, edition: Developer, os: windows-2022, media: 'https://download.microsoft.com/download/E/F/2/EF23C21D-7860-4F05-88CE-39AA114B014B/SQLServer2017-x64-ENU-Dev.iso', update: 'https://www.microsoft.com/en-us/download/details.aspx?id=56128' }
-          - { version: 2017, edition: Express, os: windows-2022, media: 'https://download.microsoft.com/download/E/F/2/EF23C21D-7860-4F05-88CE-39AA114B014B/SQLEXPR_x64_ENU.exe', update: 'https://www.microsoft.com/en-us/download/details.aspx?id=56128' }
-          - { version: 2019, edition: Developer, os: windows-2022, media: 'https://download.microsoft.com/download/8/4/c/84c6c430-e0f5-476d-bf43-eaaa222a72e0/SQLServer2019-x64-ENU-Dev.iso', update: 'https://www.microsoft.com/en-us/download/details.aspx?id=100809' }
-          - { version: 2019, edition: Express, os: windows-2022, media: 'https://download.microsoft.com/download/8/4/c/84c6c430-e0f5-476d-bf43-eaaa222a72e0/SQLEXPR_x64_ENU.exe', update: 'https://www.microsoft.com/en-us/download/details.aspx?id=100809' }
+          - { version: 2017, edition: Developer, os: windows-2025, media: 'https://download.microsoft.com/download/E/F/2/EF23C21D-7860-4F05-88CE-39AA114B014B/SQLServer2017-x64-ENU-Dev.iso', update: 'https://www.microsoft.com/en-us/download/details.aspx?id=56128' }
+          - { version: 2017, edition: Express, os: windows-2025, media: 'https://download.microsoft.com/download/E/F/2/EF23C21D-7860-4F05-88CE-39AA114B014B/SQLEXPR_x64_ENU.exe', update: 'https://www.microsoft.com/en-us/download/details.aspx?id=56128' }
+          - { version: 2019, edition: Developer, os: windows-2025, media: 'https://download.microsoft.com/download/8/4/c/84c6c430-e0f5-476d-bf43-eaaa222a72e0/SQLServer2019-x64-ENU-Dev.iso', update: 'https://www.microsoft.com/en-us/download/details.aspx?id=100809' }
+          - { version: 2019, edition: Express, os: windows-2025, media: 'https://download.microsoft.com/download/8/4/c/84c6c430-e0f5-476d-bf43-eaaa222a72e0/SQLEXPR_x64_ENU.exe', update: 'https://www.microsoft.com/en-us/download/details.aspx?id=100809' }
           - { version: 2022, edition: Developer, os: windows-2025, media: 'https://download.microsoft.com/download/3/8/d/38de7036-2433-4207-8eae-06e247e17b25/SQLServer2022-x64-ENU-Dev.iso', update: 'https://www.microsoft.com/en-us/download/details.aspx?id=105013' }
           - { version: 2022, edition: Express, os: windows-2025, media: 'https://download.microsoft.com/download/3/8/d/38de7036-2433-4207-8eae-06e247e17b25/SQLEXPR_x64_ENU.exe', update: 'https://www.microsoft.com/en-us/download/details.aspx?id=105013' }
           - { version: 2025, edition: EnterpriseDeveloper, os: windows-2025, media: 'https://download.microsoft.com/download/dea8c210-c44a-4a9d-9d80-0c81578860c5/ENU/SQLServer2025-x64-ENU-EntDev.iso', update: 'https://www.microsoft.com/en-us/download/details.aspx?id=108788' }
@@ -42,6 +42,7 @@ jobs:
       VERSION: ${{ matrix.server.version }}
       MEDIA: ${{ matrix.server.media }}
       UPDATE_PAGE: ${{ matrix.server.update }}
+      INSTANCE_DIRECTORY: 'D:\SQLServer'      # the directory that SQL Server is installed in
       UPDATE_LIST: https://learn.microsoft.com/en-us/troubleshoot/sql/releases/download-and-install-latest-updates   # the list that Microsoft has of all the updates for all the versions
       COLLATION: ${{ matrix.collation }}
       EDITION: ${{ matrix.server.edition }}
@@ -49,8 +50,9 @@ jobs:
       - name: Check the disk sector sizes
         run: |
           # SQL Server works on a disk that has a sector size of 512 or 4096 bytes, and does not start on a disk that has a larger sector size.
-          # Some runners have a system drive with a sector size of 8192 bytes. The SQL Server setup fails on them, after several minutes.
-          # This is checked first. On such a runner, SQL Server is installed on another drive, if there is one with a sector size that works.
+          # Some runners have a C drive with a sector size of 8192 bytes, and a D drive with a sector size of 4096 bytes.
+          # SQL Server is installed on the D drive in every job, so that all the jobs install SQL Server in the same way.
+          # The sector size of that drive is checked first, so that a job on a runner where it does not work stops in a few seconds, before anything is downloaded or installed.
 
           # Returns the sector size of a drive. That is the larger of the two physical sector sizes. Nothing is returned if the sector size cannot be read.
           function Get-SectorSize ($Drive) {
@@ -67,31 +69,39 @@ jobs:
             fsutil fsinfo sectorinfo $drive
           }
 
-          # SQL Server is installed in Program Files by default, so that is the drive that is checked first.
-          $default = Split-Path -Path $env:ProgramFiles -Qualifier
-          $size = Get-SectorSize $default
-          if (-not $size) {
-            Write-Host "::warning::The sector size of the drive $default could not be read."
-            exit 0
-          }
-          if ($size -le 4096) {
-            Write-Host "The drive $default has a sector size of $size bytes. SQL Server is installed in the default directory."
-            exit 0
-          }
-
-          # The first other drive with a sector size that works is used. The directory is passed to the SQL Server setup in a later step.
-          foreach ($drive in ($drives | Where-Object { $_ -ne $default })) {
-            $other = Get-SectorSize $drive
-            if ($other -and $other -le 4096) {
-              $directory = "$drive\SQLServer"
-              New-Item -ItemType Directory -Path $directory -Force | Out-Null
-              Add-Content -Path $env:GITHUB_ENV -Value "INSTANCE_DIRECTORY=$directory"
-              Write-Host "::notice::The drive $default has a sector size of $size bytes, and SQL Server needs 4096 bytes or less. The drive $drive has a sector size of $other bytes, so SQL Server is installed in $directory."
-              exit 0
+          # A test, that does not change what the job does: Windows has a registry value that makes it report a sector size of 4096 bytes.
+          # Microsoft says that a restart is needed for the registry value to be used. This shows if that is so, on a runner that has a drive with a larger sector size.
+          try {
+            foreach ($drive in $drives) {
+              $before = Get-SectorSize $drive
+              if ($before -gt 4096) {
+                $key = 'HKLM:\SYSTEM\CurrentControlSet\Services\stornvme\Parameters\Device'
+                if (-not (Test-Path -Path $key)) {
+                  New-Item -Path $key -Force | Out-Null
+                }
+                New-ItemProperty -Path $key -Name 'ForcedPhysicalSectorSizeInBytes' -PropertyType MultiString -Value '* 4095' -Force | Out-Null
+                Start-Sleep -Seconds 5
+                $after = Get-SectorSize $drive
+                Write-Host "::notice::Test of the registry value ForcedPhysicalSectorSizeInBytes, without a restart: the drive $drive had a sector size of $before bytes before the registry value was added, and has $after bytes after."
+              }
             }
           }
+          catch {
+            Write-Host "::warning::The test of the registry value ForcedPhysicalSectorSizeInBytes failed. $($_.Exception.Message)"
+          }
 
-          throw "The drive $default of this runner has a sector size of $size bytes, and SQL Server needs 4096 bytes or less. There is no other drive with a sector size that works. Run the job again to get another runner."
+          # The drive that SQL Server is installed on must have a sector size that works.
+          $drive = Split-Path -Path $env:INSTANCE_DIRECTORY -Qualifier
+          $size = Get-SectorSize $drive
+          if (-not $size) {
+            Write-Host "::warning::The sector size of the drive $drive could not be read."
+          }
+          elseif ($size -gt 4096) {
+            throw "The drive $drive of this runner has a sector size of $size bytes, and SQL Server needs 4096 bytes or less. Run the job again to get another runner."
+          }
+          else {
+            Write-Host "The drive $drive has a sector size of $size bytes."
+          }
 
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
@@ -237,6 +247,7 @@ jobs:
 
           # /IACCEPTSQLSERVERLICENSETERMS accepts the SQL Server license terms.
           # /INSTANCENAME=MSSQLSERVER installs a default instance, also for Express.
+          # /INSTANCEDIR installs the instance, with the system databases, on the D drive.
           # /UPDATESOURCE installs the update that was downloaded, together with SQL Server.
           # /SKIPRULES=RebootRequiredCheck lets the setup run when Windows on the runner has a restart pending.
           $arguments = @(
@@ -246,18 +257,13 @@ jobs:
             '/SUPPRESSPRIVACYSTATEMENTNOTICE'
             '/FEATURES=SQLENGINE'
             '/INSTANCENAME=MSSQLSERVER'
+            "/INSTANCEDIR=$env:INSTANCE_DIRECTORY"
             "/SQLCOLLATION=$env:COLLATION"
             "/SQLSYSADMINACCOUNTS=`"$account`""
             '/TCPENABLED=1'
             "/UPDATESOURCE=`"$updates`""
             '/SKIPRULES=RebootRequiredCheck'
           )
-
-          # /INSTANCEDIR installs the instance, with the system databases, in another directory. It is only used on a runner where the default drive has a sector size that does not work.
-          if ($env:INSTANCE_DIRECTORY) {
-            $arguments += "/INSTANCEDIR=$env:INSTANCE_DIRECTORY"
-          }
-
           $process = Start-Process -FilePath $setup -ArgumentList $arguments -Wait -PassThru -NoNewWindow
 
           # The exit code 3010 means that the installation succeeded and that a restart is needed for something else than the Database Engine.
@@ -362,8 +368,7 @@ jobs:
           Get-ChildItem -Path 'C:\Program Files\Microsoft SQL Server\*\Setup Bootstrap\Log\Summary.txt' -ErrorAction SilentlyContinue | Get-Content
 
           # The SQL Server setup starts SQL Server more than once, and every start has its own error log. ERRORLOG is the latest one.
-          $instance = if ($env:INSTANCE_DIRECTORY) { $env:INSTANCE_DIRECTORY } else { 'C:\Program Files\Microsoft SQL Server' }
-          foreach ($log in (Get-ChildItem -Path "$instance\MSSQL*.MSSQLSERVER\MSSQL\Log\ERRORLOG*" -ErrorAction SilentlyContinue | Sort-Object -Property Name)) {
+          foreach ($log in (Get-ChildItem -Path "$env:INSTANCE_DIRECTORY\MSSQL*.MSSQLSERVER\MSSQL\Log\ERRORLOG*" -ErrorAction SilentlyContinue | Sort-Object -Property Name)) {
             Write-Host "=== The SQL Server error log $($log.Name) ==="
             Get-Content -Path $log.FullName
           }
