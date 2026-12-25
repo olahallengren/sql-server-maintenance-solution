@@ -1,0 +1,592 @@
+name: Test website
+
+# Builds the website on a web server on the runner and tests it.
+# The web server is Apache, with the .htaccess file from the website folder, so the server-side includes, the headers, the redirects and the error pages work as they do on the live site.
+# The website is built from the website folder and the scripts in the repository, in the same way as the two deploy workflows put them on the live site.
+# The older scripts are on the live site only, so the links to them are not tested.
+# Nothing is uploaded and the live site is not contacted.
+# The workflow is started manually. The branch to test is selected when it is started.
+
+on:
+  workflow_dispatch:              # adds a manual "Run workflow" button
+
+permissions:
+  contents: read         # the workflow only reads the repository
+
+env:
+  SITE_ROOT: "/var/www/website"                      # the folder that the web server serves
+  SITE_CERTIFICATE: "/etc/apache2/test-website.crt"  # the certificate of the web server, made in this workflow
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10           # stops a job that hangs
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+
+      - name: Install Apache
+        run: |
+          set -euo pipefail
+
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq apache2
+          apache2ctl -v
+
+      - name: Build the website
+        run: |
+          set -euo pipefail
+
+          # The pages, the includes, the images, the style sheet and .htaccess come from the website folder.
+          sudo rm -rf "$SITE_ROOT"
+          sudo mkdir -p "$SITE_ROOT/scripts"
+          sudo cp -a website/. "$SITE_ROOT/"
+
+          # The scripts come from the repository root. These are the files that "Deploy scripts to website" uploads.
+          FILES="CommandLog.sql Queue.sql QueueDatabase.sql CommandExecute.sql DatabaseBackup.sql DatabaseIntegrityCheck.sql IndexOptimize.sql MaintenanceSolutionAzureSQLDatabase.sql MaintenanceSolution.sql SHA256SUMS.txt"
+          for f in $FILES; do
+            sudo cp "$f" "$SITE_ROOT/scripts/"
+          done
+
+          sudo chmod -R a+rX "$SITE_ROOT"
+          echo "The website has $(find "$SITE_ROOT" -type f | wc -l) files."
+
+      - name: Configure and start Apache
+        run: |
+          set -euo pipefail
+
+          # The modules that .htaccess uses, and HTTPS. The pages are redirected to HTTPS, so the web server needs a certificate.
+          sudo a2enmod -q headers include rewrite ssl
+          sudo a2dissite -q 000-default
+          sudo openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=localhost" -addext "subjectAltName=DNS:localhost" -keyout /etc/apache2/test-website.key -out "$SITE_CERTIFICATE" 2> /dev/null
+          sudo chmod a+r "$SITE_CERTIFICATE"
+
+          # AllowOverride All lets .htaccess set everything that it sets on the live site.
+          # SSILegacyExprParser on makes Apache read the conditions in the server-side includes in the old way, as the web server of the live site does.
+          # The rotating quotes on the home page are written in that way, and Apache 2.4 does not accept it without this setting.
+          sudo tee /etc/apache2/sites-available/website.conf > /dev/null << EOF
+          ServerName localhost
+
+          <VirtualHost *:80>
+            DocumentRoot $SITE_ROOT
+          </VirtualHost>
+
+          <VirtualHost *:443>
+            DocumentRoot $SITE_ROOT
+            SSLEngine on
+            SSLCertificateFile $SITE_CERTIFICATE
+            SSLCertificateKeyFile /etc/apache2/test-website.key
+          </VirtualHost>
+
+          <Directory $SITE_ROOT>
+            AllowOverride All
+            Require all granted
+            SSILegacyExprParser on
+          </Directory>
+          EOF
+          sudo a2ensite -q website
+
+          sudo apache2ctl configtest
+          sudo apache2ctl restart
+
+          # Wait until the web server answers.
+          for _ in $(seq 1 30); do
+            if curl --silent --output /dev/null --cacert "$SITE_CERTIFICATE" https://localhost/; then
+              echo "Apache is running."
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "Apache did not start."
+          exit 1
+
+      - name: Test the website
+        run: |
+          python3 - << 'EOF'
+          import base64
+          import datetime
+          import hashlib
+          import http.client
+          import os
+          import re
+          import ssl
+          import sys
+          import urllib.parse
+          from html.parser import HTMLParser
+
+          ROOT = os.environ["SITE_ROOT"]
+          HOST = "localhost"
+          LIVE = "ola.hallengren.com"      # an address on the live site is tested as the same address on the test server
+
+          # Folders that are on the live site but not in the repository. A link to a file in one of them cannot be tested here.
+          ONLY_ON_LIVE_SITE = ("/scripts/misc/", "/scripts/sql-server-2005/", "/scripts/sql-server-2008-2016/")
+
+          failures = []
+
+          def section(title):
+              print()
+              print("=== %s ===" % title)
+
+          def ok(text):
+              print("  OK   " + text)
+
+          def fail(text):
+              print("  FAIL " + text)
+              failures.append(text)
+
+          def expect(condition, text, detail=""):
+              if condition:
+                  ok(text)
+              else:
+                  fail(text + (": " + detail if detail else ""))
+
+          # ---------------------------------------------------------------------------------------------------
+          # Requests to the web server. Redirects are not followed.
+
+          tls = ssl.create_default_context(cafile=os.environ["SITE_CERTIFICATE"])
+          responses = {}
+
+          def get(path, scheme="https"):
+              if (scheme, path) not in responses:
+                  if scheme == "https":
+                      connection = http.client.HTTPSConnection(HOST, 443, context=tls, timeout=30)
+                  else:
+                      connection = http.client.HTTPConnection(HOST, 80, timeout=30)
+                  connection.request("GET", path, headers={"User-Agent": "test-website"})
+                  response = connection.getresponse()
+                  headers = {}
+                  for name, value in response.getheaders():
+                      headers.setdefault(name.lower(), []).append(value)
+                  responses[(scheme, path)] = (response.status, headers, response.read())
+                  connection.close()
+              return responses[(scheme, path)]
+
+          def header(headers, name):
+              return ", ".join(headers.get(name, []))
+
+          # ---------------------------------------------------------------------------------------------------
+          # Reading a page: what it links to and loads, its anchors and its inline scripts.
+
+          KINDS = {
+              ("a", "href"): "link", ("area", "href"): "link",
+              ("img", "src"): "image", ("script", "src"): "script",
+              ("iframe", "src"): "frame", ("frame", "src"): "frame",
+              ("object", "data"): "object", ("embed", "src"): "object",
+              ("form", "action"): "form", ("base", "href"): "base",
+              ("audio", "src"): "media", ("video", "src"): "media", ("source", "src"): "media",
+          }
+
+          class Page(HTMLParser):
+              def __init__(self, text):
+                  super().__init__(convert_charrefs=True)
+                  self.addresses = []         # (kind, address) for everything that the page links to or loads
+                  self.anchors = []           # every id, and every name of an <a> element
+                  self.scripts = []           # the text of every inline script
+                  self.style_elements = 0
+                  self.style_attributes = 0
+                  self.event_handlers = 0
+                  self.robots = ""
+                  self.quotes = 0
+                  self.script = None
+                  self.feed(text)
+                  self.close()
+
+              def handle_starttag(self, tag, attributes):
+                  attributes = {name: value or "" for name, value in attributes}
+                  for (element, attribute), kind in KINDS.items():
+                      if tag == element and attribute in attributes:
+                          self.addresses.append((kind, attributes[attribute]))
+                  if tag == "link" and "href" in attributes:
+                      relation = attributes.get("rel", "").lower().split()
+                      kind = "style" if "stylesheet" in relation else "image" if "icon" in relation else "link"
+                      self.addresses.append((kind, attributes["href"]))
+                  if "id" in attributes:
+                      self.anchors.append(attributes["id"])
+                  if tag == "a" and "name" in attributes:
+                      self.anchors.append(attributes["name"])
+                  if tag == "script" and "src" not in attributes:
+                      self.script = ""
+                  if tag == "style":
+                      self.style_elements += 1
+                  if "style" in attributes:
+                      self.style_attributes += 1
+                  self.event_handlers += len([name for name in attributes if name.startswith("on")])
+                  if tag == "meta" and attributes.get("name", "").lower() == "robots":
+                      self.robots = attributes.get("content", "").lower()
+                  if "quote" in attributes.get("class", "").split():
+                      self.quotes += 1
+
+              def handle_data(self, data):
+                  if self.script is not None:
+                      self.script += data
+
+              def handle_endtag(self, tag):
+                  if tag == "script" and self.script is not None:
+                      self.scripts.append(self.script)
+                      self.script = None
+
+          pages = {}
+
+          def text_of(path):
+              # A browser reads every line ending as a line feed, so the test does the same.
+              return get(path)[2].decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
+
+          def page_of(path):
+              if path not in pages:
+                  pages[path] = Page(text_of(path))
+              return pages[path]
+
+          def resolve(page, address):
+              # Returns ("site", path, anchor) for an address on the website, ("external", address, "") for an address
+              # on another website, and (None, address, "") for mailto: and other addresses that are not web addresses.
+              absolute = urllib.parse.urljoin("https://%s%s" % (LIVE, page), address.strip())
+              parts = urllib.parse.urlsplit(absolute)
+              if parts.scheme not in ("http", "https"):
+                  return None, absolute, ""
+              if parts.hostname != LIVE:
+                  return "external", absolute, ""
+              path = (parts.path or "/") + ("?" + parts.query if parts.query else "")
+              return "site", path, urllib.parse.unquote(parts.fragment)
+
+          only_on_live_site = set()
+
+          def problem_with(path, anchor):
+              # Returns None when the address works, and otherwise what is wrong with it.
+              status, headers, body = get(path)
+              if status == 404 and path.startswith(ONLY_ON_LIVE_SITE):
+                  only_on_live_site.add(path)
+                  return None
+              if status != 200:
+                  return "returns %d" % status
+              if anchor and header(headers, "content-type").startswith("text/html") and anchor not in page_of(path).anchors:
+                  return "has no anchor #%s" % anchor
+              return None
+
+          html_files = sorted(name for name in os.listdir(ROOT) if name.endswith(".html"))
+          year = datetime.date.today().year
+
+          # An error in .htaccess makes the web server answer 500 to every request. The tests stop here, because every one of them would fail.
+          status, headers, body = get("/")
+          if status >= 500:
+              print("The web server returns %d for the home page. That usually means that .htaccess has an error." % status)
+              print("The reason is in the Apache error log, which is shown in the next step.")
+              sys.exit(1)
+
+          # ---------------------------------------------------------------------------------------------------
+          section("Pages")
+          # Every page is served, and every server-side include in it has been processed.
+
+          for name in html_files:
+              path = "/" + name
+              status, headers, body = get(path)
+              problems = []
+              if status != 200:
+                  problems.append("returns %d" % status)
+              content_type = header(headers, "content-type").lower().replace(" ", "")
+              if content_type != "text/html;charset=utf-8":
+                  problems.append("has the content type %s" % header(headers, "content-type"))
+              try:
+                  body.decode("utf-8")
+              except UnicodeDecodeError:
+                  problems.append("is not valid UTF-8")
+              text = text_of(path)
+              if "<!--#" in text:
+                  problems.append("has a server-side include that was not processed")
+              if "[an error occurred while processing this directive]" in text:
+                  problems.append("has a server-side include that failed")
+              if "<footer" in text and "© %d" % year not in text:
+                  problems.append("does not show the year %d in the footer" % year)
+              duplicates = sorted(set(anchor for anchor in page_of(path).anchors if page_of(path).anchors.count(anchor) > 1))
+              if duplicates:
+                  problems.append("has the same id more than once: %s" % ", ".join(duplicates))
+              expect(not problems, path, "; ".join(problems))
+
+          status, headers, body = get("/")
+          expect(status == 200 and page_of("/").anchors == page_of("/index.html").anchors, "/ shows the home page", "returns %d" % status)
+          expect(page_of("/index.html").quotes == 1, "The home page shows one quote", "it shows %d" % page_of("/index.html").quotes)
+
+          # ---------------------------------------------------------------------------------------------------
+          section("Links and anchors on the pages")
+          # Every link to a page, a file or an anchor on the website works. Links to other websites are counted, not tested.
+
+          tested = set()
+          external = set()
+          for name in html_files:
+              problems = []
+              for kind, address in page_of("/" + name).addresses:
+                  where, path, anchor = resolve("/" + name, address)
+                  if where == "external":
+                      external.add(path)
+                  if where == "site":
+                      tested.add((path, anchor))
+                      problem = problem_with(path, anchor)
+                      if problem:
+                          problems.append("%s %s" % (address, problem))
+              if problems:
+                  for problem in sorted(set(problems)):
+                      fail("/%s: %s" % (name, problem))
+          ok("%d different addresses on the website were tested." % len(tested))
+          print("       %d links to the older scripts were not tested, because those scripts are not in the repository." % len(only_on_live_site))
+          print("       %d links to other websites were not tested." % len(external))
+
+          # ---------------------------------------------------------------------------------------------------
+          section("Links in the scripts")
+          # The scripts link to the documentation, for example in the error messages. Every such link works, with its anchor.
+
+          for name in sorted(name for name in os.listdir(".") if name.endswith(".sql")):
+              text = open(name, encoding="utf-8", errors="replace").read()
+              addresses = sorted(set(address.rstrip(".,;:") for address in re.findall(r"https?://ola\.hallengren\.com[^\s'\")]*", text)))
+              problems = []
+              for address in addresses:
+                  where, path, anchor = resolve("/", address)
+                  problem = problem_with(path, anchor)
+                  if problem:
+                      problems.append("%s %s" % (address, problem))
+              for problem in problems:
+                  fail("%s: %s" % (name, problem))
+              if not problems:
+                  ok("%-42s %3d addresses" % (name, len(addresses)))
+
+          # ---------------------------------------------------------------------------------------------------
+          section("sitemap.xml, robots.txt and security.txt")
+
+          status, headers, body = get("/sitemap.xml")
+          expect(status == 200, "/sitemap.xml", "returns %d" % status)
+          listed = re.findall(r"<loc>\s*([^<\s]+)\s*</loc>", body.decode("utf-8", errors="replace"))
+          problems = []
+          for address in listed:
+              where, path, anchor = resolve("/", address)
+              if where != "site" or not address.startswith("https://"):
+                  problems.append("%s is not an https address on the website" % address)
+              elif get(path)[0] != 200:
+                  problems.append("%s returns %d" % (address, get(path)[0]))
+              elif "noindex" in page_of(path).robots:
+                  problems.append("%s is listed, but the page asks search engines not to index it" % address)
+          for problem in problems:
+              fail("/sitemap.xml: " + problem)
+          if not problems:
+              ok("The %d pages in the sitemap exist." % len(listed))
+          listed_paths = set(resolve("/", address)[1] for address in listed)
+          not_listed = [name for name in html_files if "/" + name not in listed_paths and not (name == "index.html" and "/" in listed_paths)]
+          print("       Not in the sitemap: %s" % ", ".join(not_listed))
+
+          status, headers, body = get("/robots.txt")
+          expect(status == 200 and header(headers, "content-type").startswith("text/plain"), "/robots.txt", "returns %d %s" % (status, header(headers, "content-type")))
+          for address in re.findall(r"(?im)^sitemap:\s*(\S+)", body.decode("utf-8", errors="replace")):
+              where, path, anchor = resolve("/", address)
+              expect(where == "site" and get(path)[0] == 200, "The sitemap in robots.txt exists", address)
+
+          status, headers, body = get("/.well-known/security.txt")
+          expect(status == 200 and header(headers, "content-type").startswith("text/plain"), "/.well-known/security.txt", "returns %d %s" % (status, header(headers, "content-type")))
+          expires = re.search(r"(?im)^expires:\s*(\S+)", body.decode("utf-8", errors="replace"))
+          if expires:
+              date = datetime.datetime.fromisoformat(expires.group(1).replace("Z", "+00:00"))
+              expect(date > datetime.datetime.now(datetime.timezone.utc), "security.txt has not expired", "it expired on %s" % expires.group(1))
+          else:
+              fail("security.txt has no Expires line")
+
+          # ---------------------------------------------------------------------------------------------------
+          section("Error pages and blocked addresses")
+          # The error pages are the ones that .htaccess names, and the include files and the dot files cannot be requested.
+
+          htaccess = open(os.path.join(ROOT, ".htaccess"), encoding="utf-8", errors="replace").read()
+          error_pages = dict(re.findall(r"(?m)^\s*ErrorDocument\s+(\d+)\s+(/\S+)", htaccess))
+
+          def expect_error(path, expected, what):
+              status, headers, body = get(path)
+              problems = []
+              if status != expected:
+                  problems.append("returns %d, not %d" % (status, expected))
+              elif str(expected) not in error_pages:
+                  problems.append(".htaccess has no ErrorDocument for %d" % expected)
+              elif body != get(error_pages[str(expected)])[2]:
+                  problems.append("does not show %s" % error_pages[str(expected)])
+              expect(not problems, "%-34s %d  %s" % (path, expected, what), "; ".join(problems))
+
+          expect_error("/no-such-page.html", 404, "a page that does not exist")
+          expect_error("/no-such-folder/no-such-page.html", 404, "a page in a folder that does not exist")
+          expect_error("/.well-known/no-such-file.txt", 404, "a file that does not exist in .well-known")
+          expect_error("/.htaccess", 403, "the .htaccess file")
+          expect_error("/.no-such-file", 403, "a dot file")
+          expect_error("/includes/", 403, "the folder with the include files")
+          for folder in sorted(name for name in os.listdir(ROOT) if os.path.isdir(os.path.join(ROOT, name))):
+              if folder != "includes":
+                  expect_error("/%s/" % folder, 403, "a folder, which has no listing")
+          blocked = [name for name in sorted(os.listdir(os.path.join(ROOT, "includes"))) if get("/includes/" + name)[0] != 403]
+          expect(not blocked, "The %d include files cannot be requested" % len(os.listdir(os.path.join(ROOT, "includes"))), "these can: " + ", ".join(blocked))
+
+          # ---------------------------------------------------------------------------------------------------
+          section("Redirects")
+
+          def expect_redirect(scheme, path, target):
+              status, headers, body = get(path, scheme)
+              expect(status == 301 and header(headers, "location") == target, "%s://%s%s goes to %s" % (scheme, HOST, path, target),
+                     "returns %d %s" % (status, header(headers, "location")))
+
+          expect_redirect("http", "/", "https://%s/" % HOST)
+          expect_redirect("http", "/sql-server-backup.html", "https://%s/sql-server-backup.html" % HOST)
+          expect_redirect("https", "/Documentation.html", "https://%s/" % LIVE)
+          expect_redirect("https", "/Versions.html", "https://%s/versions.html" % LIVE)
+
+          # ---------------------------------------------------------------------------------------------------
+          section("Downloads")
+          # Every script is served unchanged, and as a file to download.
+
+          for folder, folders, names in sorted(os.walk(os.path.join(ROOT, "scripts"))):
+              for name in sorted(names):
+                  path = "/" + os.path.relpath(os.path.join(folder, name), ROOT).replace(os.sep, "/")
+                  status, headers, body = get(urllib.parse.quote(path))
+                  problems = []
+                  if status != 200:
+                      problems.append("returns %d" % status)
+                  elif body != open(os.path.join(folder, name), "rb").read():
+                      problems.append("is not served unchanged")
+                  if name.endswith(".sql"):
+                      if header(headers, "content-type") != "application/octet-stream":
+                          problems.append("has the content type %s" % header(headers, "content-type"))
+                      if not header(headers, "content-disposition").startswith("attachment"):
+                          problems.append("is not sent as a file to download")
+                      if "no-store" not in header(headers, "cache-control"):
+                          problems.append("can be stored in a cache")
+                  expect(not problems, "%-58s %8d bytes" % (path, len(body)), "; ".join(problems))
+
+          # ---------------------------------------------------------------------------------------------------
+          section("Security headers")
+          # The headers are sent with every kind of response, also with the error pages.
+
+          images = sorted(os.listdir(os.path.join(ROOT, "images")))
+          for path, what in (("/", "a page"), ("/no-such-page.html", "a page that does not exist"), ("/includes/", "a blocked address"),
+                             ("/styles/style.css", "the style sheet"), ("/images/" + images[0], "an image"),
+                             ("/scripts/MaintenanceSolution.sql", "a script")):
+              status, headers, body = get(path)
+              problems = []
+              age = re.search(r"max-age=(\d+)", header(headers, "strict-transport-security"))
+              if not age or int(age.group(1)) == 0:
+                  problems.append("Strict-Transport-Security is missing")
+              if header(headers, "x-content-type-options").lower() != "nosniff":
+                  problems.append("X-Content-Type-Options is not nosniff")
+              for name in ("X-Frame-Options", "Referrer-Policy", "Permissions-Policy", "Content-Security-Policy"):
+                  if not header(headers, name.lower()):
+                      problems.append("%s is missing" % name)
+              expect(not problems, "%-34s %d  %s" % (path, status, what), "; ".join(problems))
+
+          # ---------------------------------------------------------------------------------------------------
+          section("Content-Security-Policy")
+          # Everything that a page loads is allowed by the policy that is sent with that page. A browser blocks what is not allowed.
+          # The test reads the page. It does not run scripts, so it does not see what a script adds to the page.
+
+          DIRECTIVES = {"script": "script-src", "style": "style-src", "image": "img-src", "frame": "frame-src",
+                        "object": "object-src", "media": "media-src", "form": "form-action", "base": "base-uri"}
+          FALLBACKS = {"script-src": ["default-src"], "style-src": ["default-src"], "img-src": ["default-src"],
+                       "frame-src": ["child-src", "default-src"], "object-src": ["default-src"], "media-src": ["default-src"]}
+
+          def policies_of(headers):
+              result = []
+              for value in ",".join(headers.get("content-security-policy", [])).split(","):
+                  policy = {}
+                  for part in value.split(";"):
+                      words = part.split()
+                      if words and words[0].lower() not in policy:
+                          policy[words[0].lower()] = words[1:]
+                  if policy:
+                      result.append(policy)
+              return result
+
+          def sources_of(policy, directive):
+              # Returns None when the policy does not restrict the directive.
+              for name in [directive] + FALLBACKS.get(directive, []):
+                  if name in policy:
+                      return policy[name]
+              return None
+
+          def address_allowed(sources, address):
+              parts = urllib.parse.urlsplit(address)
+              for source in sources:
+                  source = source.lower()
+                  if source == "'self'":
+                      if parts.scheme == "https" and parts.hostname == LIVE:
+                          return True
+                  elif source == "*":
+                      if parts.scheme in ("http", "https"):
+                          return True
+                  elif re.fullmatch(r"[a-z][a-z0-9+.-]*:", source):
+                      if parts.scheme + ":" == source:
+                          return True
+                  elif not source.startswith("'"):
+                      match = re.fullmatch(r"(?:([a-z][a-z0-9+.-]*)://)?(\*|(?:\*\.)?[a-z0-9.-]+)(?::(\d+|\*))?(/[^?#]*)?", source)
+                      if not match:
+                          continue
+                      scheme, host, port, path = match.groups()
+                      if parts.scheme != (scheme or "https") and not (scheme == "http" and parts.scheme == "https"):
+                          continue
+                      name = (parts.hostname or "").lower()
+                      if host.startswith("*."):
+                          if not name.endswith(host[1:]):
+                              continue
+                      elif host != "*" and name != host:
+                          continue
+                      if port not in (None, "*") and str(parts.port or (443 if parts.scheme == "https" else 80)) != port:
+                          continue
+                      if path and not (parts.path.startswith(path) if path.endswith("/") else parts.path == path):
+                          continue
+                      return True
+              return False
+
+          def inline_allowed(sources, text=None):
+              # text is the content of an inline script or style element. It is None for a style attribute or an event handler.
+              hashes = [source.strip("'") for source in sources if re.match(r"'sha(256|384|512)-", source.lower())]
+              nonces = [source for source in sources if source.lower().startswith("'nonce-")]
+              if "'unsafe-inline'" in [source.lower() for source in sources] and not hashes and not nonces:
+                  return True
+              if text is not None:
+                  for source in hashes:
+                      algorithm, value = source.split("-", 1)
+                      if base64.b64encode(hashlib.new(algorithm.lower(), text.encode("utf-8")).digest()).decode() == value:
+                          return True
+              return False
+
+          for name in html_files:
+              path = "/" + name
+              page = page_of(path)
+              problems = []
+              for policy in policies_of(get(path)[1]):
+                  for kind, address in page.addresses:
+                      sources = sources_of(policy, DIRECTIVES[kind]) if kind in DIRECTIVES else None
+                      if sources is not None:
+                          where, target, anchor = resolve(path, address)
+                          if not address_allowed(sources, "https://%s%s" % (LIVE, target) if where == "site" else target):
+                              problems.append("%s is not allowed by %s" % (address, DIRECTIVES[kind]))
+                  sources = sources_of(policy, "script-src")
+                  if sources is not None:
+                      for script in page.scripts:
+                          if not inline_allowed(sources, script):
+                              problems.append("an inline script is not allowed by script-src; its hash is sha256-%s"
+                                              % base64.b64encode(hashlib.sha256(script.encode("utf-8")).digest()).decode())
+                          # A script that an inline script loads: an address that ends in .js in the text of the inline script.
+                          for loaded in re.findall(r"[\w.-]+\.[a-z]{2,}/[\w./-]*\.js", script):
+                              if not address_allowed(sources, "https://" + loaded):
+                                  problems.append("%s, which an inline script loads, is not allowed by script-src" % loaded)
+                      if page.event_handlers and not inline_allowed(sources):
+                          problems.append("%d event handlers are not allowed by script-src" % page.event_handlers)
+                  sources = sources_of(policy, "style-src")
+                  if sources is not None:
+                      if page.style_elements and not inline_allowed(sources):
+                          problems.append("%d style elements are not allowed by style-src" % page.style_elements)
+                      if page.style_attributes and not inline_allowed(sources):
+                          problems.append("%d style attributes are not allowed by style-src" % page.style_attributes)
+              loads = len([kind for kind, address in page.addresses if kind in DIRECTIVES]) + len(page.scripts)
+              expect(not problems, "%-52s %2d items" % (path, loads), "; ".join(sorted(set(problems))))
+
+          # ---------------------------------------------------------------------------------------------------
+          print()
+          if failures:
+              print("%d tests failed:" % len(failures))
+              for failure in failures:
+                  print("  " + failure)
+              sys.exit(1)
+          print("All tests passed.")
+          EOF
+
+      - name: Show the Apache error log
+        if: failure()             # only when one of the steps above has failed, to help find the reason
+        run: sudo tail -n 100 /var/log/apache2/error.log || true
