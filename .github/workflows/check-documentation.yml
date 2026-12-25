@@ -1,0 +1,211 @@
+name: Check documentation
+
+# Verifies that the documentation in the docs directory is the same as on the pages in the website directory.
+# The pages are the source. The files in docs are for reading the documentation on GitHub.
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:                        # only when a page, a file in docs or this workflow is changed
+      - website/**
+      - docs/**
+      - .github/workflows/check-documentation.yml
+  push:
+    branches:
+      - main                      # confirms that main itself is consistent after a merge
+    paths:
+      - website/**
+      - docs/**
+      - .github/workflows/check-documentation.yml
+  workflow_dispatch:              # adds a manual "Run workflow" button, handy for testing
+
+permissions:
+  contents: read         # the workflow only reads the repository
+
+jobs:
+  documentation:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+
+      - name: Check that the files in docs are the same as the pages
+        run: |
+          python3 - << 'EOF'
+          # Makes the text that each page gives in Markdown, with the files that the page includes, compares it with the file
+          # in docs, and shows the lines that are not the same. Only the part of the page that is in <main> is documentation.
+
+          import difflib
+          import re
+          import sys
+          from html.parser import HTMLParser
+          from pathlib import Path
+
+          WEBSITE = Path("website")
+          DOCS = Path("docs")
+          SITE = "https://ola.hallengren.com"
+          REPOSITORY = "https://github.com/olahallengren/sql-server-maintenance-solution"
+
+          PAGES = ["sql-server-backup", "sql-server-integrity-check", "sql-server-index-and-statistics-maintenance"]
+
+          # The links that go to another place in the files in docs than on the pages.
+          LINKS = {
+              "/downloads.html": REPOSITORY,
+              "/license.html": "/LICENSE",
+          }
+          SCRIPTS = "/scripts/"   # the scripts are in the root of the repository
+
+
+          def read_page(path, depth=0):
+              """Returns a page with the files that it includes, as the web server does."""
+              if depth > 5:
+                  sys.exit(f"{path.name}: the included files include each other.")
+              if not path.is_file():
+                  sys.exit(f"{path.as_posix()} does not exist.")
+              text = path.read_text(encoding="utf-8-sig")
+              return re.sub(r'<!--#include\s+virtual="([^"]+)"\s*-->', lambda match: read_page(WEBSITE / match[1].lstrip("/"), depth + 1), text)
+
+
+          def link(href):
+              """Returns the address for a link in the documentation. A link to another page on the website gets the complete address."""
+              if not re.match(r"[A-Za-z][A-Za-z0-9+.-]*:|[#/]", href):
+                  href = "/" + href
+              if href in LINKS:
+                  return LINKS[href]
+              if href.startswith(SCRIPTS):
+                  return "/" + href[len(SCRIPTS):]
+              if href.startswith("/"):
+                  return SITE + href
+              return href
+
+
+          def escape(text):
+              """Escapes the characters that Markdown would read as formatting. An underscore inside a word is not formatting, and it is not escaped."""
+              text = re.sub(r"[\\`*\[\]<]", lambda match: "\\" + match[0], text)
+              return re.sub(r"(?<![A-Za-z0-9])_|_(?![A-Za-z0-9])", lambda match: "\\_", text)
+
+
+          class Converter(HTMLParser):
+              """Converts the part of a page that is in <main> to Markdown. Only the tags that the pages use are supported."""
+
+              BLOCKS = {"h1": "# ", "h2": "## ", "h3": "### ", "p": ""}
+
+              def __init__(self, page):
+                  super().__init__(convert_charrefs=True)
+                  self.page, self.blocks, self.main = page, [], False
+                  self.text, self.code, self.href, self.items, self.row, self.rows = None, None, None, None, None, None
+
+              def stop(self, message):
+                  sys.exit(f"website/{self.page}.html, line {self.getpos()[0]} (counted with the included files): {message}")
+
+              def handle_starttag(self, tag, attributes):
+                  attributes = dict(attributes)
+                  if tag == "main":
+                      self.main = True
+                  elif not self.main:
+                      return
+                  elif tag in self.BLOCKS or tag in ("li", "th", "td", "pre"):
+                      if self.text is not None or (tag == "li" and self.items is None) or (tag in ("th", "td") and self.row is None):
+                          self.stop(f"the tag <{tag}> is not where this check expects it. The tag before it may not be closed.")
+                      self.text = ""
+                      if tag == "pre":
+                          self.code = attributes.get("class", "")
+                  elif tag == "ul":
+                      self.items = []
+                  elif tag == "table":
+                      self.rows = []
+                  elif tag == "tr":
+                      if self.rows is None:
+                          self.stop("the tag <tr> is not in a table.")
+                      self.row = []
+                  elif tag == "a" and self.text is not None and self.code is None:
+                      self.href = link(attributes.get("href", ""))
+                      self.text += "["
+                  elif tag == "br" and self.text is not None and self.code is None:
+                      self.text += "<br>"
+                  elif tag != "wbr":
+                      self.stop(f"the tag <{tag}> is not supported here by this check.")
+
+              def handle_endtag(self, tag):
+                  if tag == "main":
+                      self.main = False
+                  elif not self.main:
+                      return
+                  elif tag in self.BLOCKS:
+                      self.blocks.append(self.BLOCKS[tag] + self.clean(self.text, tag == "p"))
+                      self.text = None
+                  elif tag == "li":
+                      self.items.append("- " + self.clean(self.text))
+                      self.text = None
+                  elif tag == "ul":
+                      self.blocks.append("\n".join(self.items))
+                      self.items = None
+                  elif tag in ("th", "td"):
+                      self.row.append(self.clean(self.text).replace("|", "\\|"))
+                      self.text = None
+                  elif tag == "tr":
+                      self.rows.append(self.row)
+                      self.row = None
+                  elif tag == "table":
+                      if not self.rows:
+                          self.stop("the table has no rows.")
+                      lines = ["| " + " | ".join(row) + " |" for row in self.rows]
+                      lines.insert(1, "| " + " | ".join("---" for _ in self.rows[0]) + " |")   # the first row has the headings
+                      self.blocks.append("\n".join(lines))
+                      self.rows = None
+                  elif tag == "pre":
+                      self.blocks.append(f"```{self.code}\n" + self.text.strip("\n") + "\n```")
+                      self.code, self.text = None, None
+                  elif tag == "a":
+                      self.text += f"]({self.href})"
+
+              def handle_data(self, data):
+                  if not self.main:
+                      return
+                  if self.text is None:
+                      if data.strip():
+                          self.stop(f"the text {data.strip()[:40]!r} is not in a heading, a paragraph, a list, a table or a code block.")
+                  else:
+                      self.text += data if self.code is not None else escape(data)
+
+              @staticmethod
+              def clean(text, paragraph=False):
+                  """Returns the text on one line. A paragraph that starts like a heading, a list or a quote in Markdown gets a backslash first."""
+                  text = re.sub(r"\s+", " ", text).strip()
+                  if paragraph:
+                      text = re.sub(r"^([-+>#] )", r"\\\1", text)
+                      text = re.sub(r"^(\d{1,9})([.)] )", r"\1\\\2", text)
+                  return text
+
+
+          def make(page):
+              converter = Converter(page)
+              converter.feed(read_page(WEBSITE / f"{page}.html"))
+              address = f"ola.hallengren.com/{page}.html"
+              blocks = converter.blocks
+              blocks.insert(1, f"This documentation is generated from [{address}](https://{address}), which is the primary source.")
+              return f"<!-- Generated from https://{address} - do not edit this file directly. -->\n\n" + "\n\n".join(blocks) + "\n"
+
+
+          def main():
+              different = 0
+              for page in PAGES:
+                  path = DOCS / f"{page}.md"
+                  new = make(page).encode("utf-8")
+                  old = path.read_bytes() if path.is_file() else b""
+                  if new == old:
+                      print(f"docs/{page}.md is the same as the page.")
+                      continue
+                  different += 1
+                  print(f"docs/{page}.md is NOT the same as the page. Lines with - are in the file, and lines with + are what the page gives:")
+                  lines = list(difflib.unified_diff(old.decode("utf-8", "replace").splitlines(), new.decode("utf-8").splitlines(), lineterm="", n=0))[2:]
+                  for line in lines or ["(the texts are the same, but the line endings or the encoding are not)"]:
+                      print("  " + line)
+                  print()
+              if different:
+                  sys.exit("The files in docs are not all the same as the pages.")
+
+
+          main()
+          EOF
