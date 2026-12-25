@@ -164,5 +164,3 @@ jobs:
       - name: Show the SQL Server error log
         if: failure()             # only when one of the steps above has failed, to help find the reason
         run: docker logs sqlserver || true
-
-successfully downloaded text file (SHA: b33af757fac4de97224577ce692189f094fc44e1)
