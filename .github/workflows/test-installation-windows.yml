@@ -23,26 +23,23 @@ jobs:
       matrix:
         server:
           # os is the runner image. SQL Server 2017 and 2019 are installed on Windows Server 2022, and SQL Server 2022 and 2025 on Windows Server 2025.
-          # installer is the small installer that Microsoft publishes for each version and edition. It downloads the setup media.
-          # The installer for SQL Server 2022 Developer does not finish the download, so for that one, installer is the ISO file itself.
-          # media is the type of setup media: an ISO file for the Developer Editions, and a self-extracting file (Core) for Express.
+          # media is the setup media: an ISO file for the Developer Editions, and a self-extracting file for Express. It is downloaded directly, in the same way for all the versions and editions.
           # update is the page in the Microsoft Download Center that always has the latest cumulative update of the version. It is the second choice for the update.
-          - { version: 2017, edition: Developer, os: windows-2022, installer: 'https://go.microsoft.com/fwlink/?linkid=853016', update: 'https://www.microsoft.com/en-us/download/details.aspx?id=56128', media: ISO }
-          - { version: 2017, edition: Express, os: windows-2022, installer: 'https://go.microsoft.com/fwlink/?linkid=853017', update: 'https://www.microsoft.com/en-us/download/details.aspx?id=56128', media: Core }
-          - { version: 2019, edition: Developer, os: windows-2022, installer: 'https://go.microsoft.com/fwlink/?linkid=866662', update: 'https://www.microsoft.com/en-us/download/details.aspx?id=100809', media: ISO }
-          - { version: 2019, edition: Express, os: windows-2022, installer: 'https://go.microsoft.com/fwlink/?linkid=866658', update: 'https://www.microsoft.com/en-us/download/details.aspx?id=100809', media: Core }
-          - { version: 2022, edition: Developer, os: windows-2025, installer: 'https://download.microsoft.com/download/3/8/d/38de7036-2433-4207-8eae-06e247e17b25/SQLServer2022-x64-ENU-Dev.iso', update: 'https://www.microsoft.com/en-us/download/details.aspx?id=105013', media: ISO }
-          - { version: 2022, edition: Express, os: windows-2025, installer: 'https://go.microsoft.com/fwlink/?linkid=2215160', update: 'https://www.microsoft.com/en-us/download/details.aspx?id=105013', media: Core }
-          - { version: 2025, edition: EnterpriseDeveloper, os: windows-2025, installer: 'https://go.microsoft.com/fwlink/?linkid=2344711', update: 'https://www.microsoft.com/en-us/download/details.aspx?id=108788', media: ISO }
-          - { version: 2025, edition: StandardDeveloper, os: windows-2025, installer: 'https://go.microsoft.com/fwlink/?linkid=2344626', update: 'https://www.microsoft.com/en-us/download/details.aspx?id=108788', media: ISO }
-          - { version: 2025, edition: Express, os: windows-2025, installer: 'https://download.microsoft.com/download/7ab8f535-7eb8-4b16-82eb-eca0fa2d38f3/SQL2025-SSEI-Expr.exe', update: 'https://www.microsoft.com/en-us/download/details.aspx?id=108788', media: Core }
+          - { version: 2017, edition: Developer, os: windows-2022, media: 'https://download.microsoft.com/download/E/F/2/EF23C21D-7860-4F05-88CE-39AA114B014B/SQLServer2017-x64-ENU-Dev.iso', update: 'https://www.microsoft.com/en-us/download/details.aspx?id=56128' }
+          - { version: 2017, edition: Express, os: windows-2022, media: 'https://download.microsoft.com/download/E/F/2/EF23C21D-7860-4F05-88CE-39AA114B014B/SQLEXPR_x64_ENU.exe', update: 'https://www.microsoft.com/en-us/download/details.aspx?id=56128' }
+          - { version: 2019, edition: Developer, os: windows-2022, media: 'https://download.microsoft.com/download/8/4/c/84c6c430-e0f5-476d-bf43-eaaa222a72e0/SQLServer2019-x64-ENU-Dev.iso', update: 'https://www.microsoft.com/en-us/download/details.aspx?id=100809' }
+          - { version: 2019, edition: Express, os: windows-2022, media: 'https://download.microsoft.com/download/8/4/c/84c6c430-e0f5-476d-bf43-eaaa222a72e0/SQLEXPR_x64_ENU.exe', update: 'https://www.microsoft.com/en-us/download/details.aspx?id=100809' }
+          - { version: 2022, edition: Developer, os: windows-2025, media: 'https://download.microsoft.com/download/3/8/d/38de7036-2433-4207-8eae-06e247e17b25/SQLServer2022-x64-ENU-Dev.iso', update: 'https://www.microsoft.com/en-us/download/details.aspx?id=105013' }
+          - { version: 2022, edition: Express, os: windows-2025, media: 'https://download.microsoft.com/download/3/8/d/38de7036-2433-4207-8eae-06e247e17b25/SQLEXPR_x64_ENU.exe', update: 'https://www.microsoft.com/en-us/download/details.aspx?id=105013' }
+          - { version: 2025, edition: EnterpriseDeveloper, os: windows-2025, media: 'https://download.microsoft.com/download/dea8c210-c44a-4a9d-9d80-0c81578860c5/ENU/SQLServer2025-x64-ENU-EntDev.iso', update: 'https://www.microsoft.com/en-us/download/details.aspx?id=108788' }
+          - { version: 2025, edition: StandardDeveloper, os: windows-2025, media: 'https://download.microsoft.com/download/dea8c210-c44a-4a9d-9d80-0c81578860c5/ENU/SQLServer2025-x64-ENU-StdDev.iso', update: 'https://www.microsoft.com/en-us/download/details.aspx?id=108788' }
+          - { version: 2025, edition: Express, os: windows-2025, media: 'https://download.microsoft.com/download/dea8c210-c44a-4a9d-9d80-0c81578860c5/ENU/SQLEXPR_x64_ENU.exe', update: 'https://www.microsoft.com/en-us/download/details.aspx?id=108788' }
         collation:
           - SQL_Latin1_General_CP1_CI_AS
           - SQL_Latin1_General_CP1_CS_AS
     env:
       VERSION: ${{ matrix.server.version }}
-      INSTALLER: ${{ matrix.server.installer }}
-      MEDIA_TYPE: ${{ matrix.server.media }}
+      MEDIA: ${{ matrix.server.media }}
       UPDATE_PAGE: ${{ matrix.server.update }}
       UPDATE_LIST: https://learn.microsoft.com/en-us/troubleshoot/sql/releases/download-and-install-latest-updates   # the list that Microsoft has of all the updates for all the versions
       COLLATION: ${{ matrix.collation }}
@@ -56,28 +53,8 @@ jobs:
           $media = Join-Path $env:RUNNER_TEMP 'media'
           New-Item -ItemType Directory -Path $media | Out-Null
 
-          if ($env:INSTALLER.EndsWith('.iso')) {
-            # The address is the ISO file itself.
-            Invoke-WebRequest -Uri $env:INSTALLER -OutFile (Join-Path $media (Split-Path -Path $env:INSTALLER -Leaf)) -MaximumRetryCount 3 -RetryIntervalSec 5
-          }
-          else {
-            $installer = Join-Path $env:RUNNER_TEMP 'installer.exe'
-            Invoke-WebRequest -Uri $env:INSTALLER -OutFile $installer -MaximumRetryCount 3 -RetryIntervalSec 5
-
-            # The file properties show which installer was downloaded.
-            (Get-Item $installer).VersionInfo | Format-List ProductName, ProductVersion, OriginalFilename
-
-            # The installer is stopped if it has not finished in 15 minutes, so that an installer that hangs does not hold the job until the timeout of the job.
-            $process = Start-Process -FilePath $installer -ArgumentList '/ACTION=Download', "/MEDIAPATH=$media", "/MEDIATYPE=$env:MEDIA_TYPE", '/QUIET' -PassThru
-            $null = $process.Handle   # keeps the exit code available after the process has ended
-            if (-not $process.WaitForExit(15 * 60 * 1000)) {
-              $process.Kill($true)
-              throw 'The download of the setup media did not finish in 15 minutes.'
-            }
-            if ($process.ExitCode -ne 0) {
-              throw "The download of the setup media returned the exit code $($process.ExitCode)."
-            }
-          }
+          Write-Host "Downloading $env:MEDIA"
+          Invoke-WebRequest -Uri $env:MEDIA -OutFile (Join-Path $media (Split-Path -Path $env:MEDIA -Leaf)) -MaximumRetryCount 3 -RetryIntervalSec 5
 
           Get-ChildItem -Path $media | Format-Table Name, Length
 
@@ -190,7 +167,7 @@ jobs:
           $media = Join-Path $env:RUNNER_TEMP 'media'
           $updates = Join-Path $env:RUNNER_TEMP 'updates'
 
-          if ($env:MEDIA_TYPE -eq 'ISO') {
+          if ($env:MEDIA.EndsWith('.iso')) {
             # The edition comes from the ISO file. Each of the two Developer Editions of SQL Server 2025 has its own ISO file.
             $iso = Get-ChildItem -Path $media -Filter '*.iso' | Select-Object -First 1
             if (-not $iso) {
@@ -300,7 +277,7 @@ jobs:
           }
           local-sqlcmd -Q "IF CAST(SERVERPROPERTY('EngineEdition') AS int) <> $engineEdition RAISERROR('The edition is not $($env:EDITION).',16,1)"
 
-          # The links to the installers can change, so this confirms that the version that was installed is the version of the job.
+          # The addresses of the setup media can change, so this confirms that the version that was installed is the version of the job.
           $major = @{ '2017' = 14; '2019' = 15; '2022' = 16; '2025' = 17 }[$env:VERSION]
           local-sqlcmd -Q "IF CAST(SERVERPROPERTY('ProductMajorVersion') AS int) <> $major RAISERROR('The version is not SQL Server $($env:VERSION).',16,1)"
 
