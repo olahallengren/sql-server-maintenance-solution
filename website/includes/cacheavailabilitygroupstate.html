@@ -1,0 +1,16 @@
+<h3 id="CacheAvailabilityGroupState">CacheAvailabilityGroupState</h3>
+<p>Cache information from sys.dm_hadr_availability_replica_states to reduce the number of cluster calls. The information is retrieved once at the start of the stored procedure execution, rather than for each database. A role change during the execution is then not detected until the next execution.</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>Y</td>
+<td>Cache the information.</td>
+</tr>
+<tr>
+<td>N</td>
+<td>Do not cache the information. This is the default.</td>
+</tr>
+</table>

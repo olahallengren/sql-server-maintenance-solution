@@ -1,0 +1,432 @@
+<!--#include virtual="includes/doctype.html" -->
+
+<html lang="en">
+
+<head>
+
+<title>SQL Server Integrity Check</title>
+
+<!--#include virtual="includes/styles.html" -->
+
+<!--#include virtual="includes/http-equiv.html" -->
+
+<meta name="Description" content="SQL Server Maintenance Solution for running integrity checks in SQL Server 2017, 2019, 2022, and 2025">
+
+<!--#include virtual="includes/robots.html" -->
+
+</head>
+
+<body>
+
+<!--#include virtual="includes/header.html" -->
+
+<div id="content">
+
+<!--#include virtual="includes/menu.html" -->
+
+<main class="main" id="main">
+
+<h1>SQL Server Integrity Check</h1>
+
+<p>DatabaseIntegrityCheck is the SQL Server Maintenance Solution’s stored procedure for checking the integrity of databases.</p>
+
+<h2 id="Download">Download</h2>
+
+<!--#include virtual="includes/download.html" -->
+
+<p>You can also <a href="/downloads.html">download</a> the objects as separate scripts. The SQL Server Maintenance Solution is available on <a href="https://github.com/olahallengren/sql-server-maintenance-solution">GitHub</a>.</p>
+
+<!--#include virtual="includes/license.html" -->
+
+<h2 id="Parameters">Parameters</h2>
+
+<!--#include virtual="includes/databases.html" -->
+
+<h3 id="CheckCommands">CheckCommands</h3>
+<p>Specify the integrity check commands to be performed.</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>CHECKDB</td>
+<td>Check the database. This is the default.</td>
+</tr>
+<tr>
+<td>CHECKFILEGROUP</td>
+<td>Check the filegroups.</td>
+</tr>
+<tr>
+<td>CHECKTABLE</td>
+<td>Check the tables and the indexed views.</td>
+</tr>
+<tr>
+<td>CHECKALLOC</td>
+<td>Check the disk space allocation structures.</td>
+</tr>
+<tr>
+<td>CHECKCATALOG</td>
+<td>Check the catalog consistency.</td>
+</tr>
+<tr>
+<td>CHECKALLOC,<wbr>CHECKCATALOG</td>
+<td>Check the disk space allocation structures and the catalog consistency.</td>
+</tr>
+<tr>
+<td>CHECKFILEGROUP,<wbr>CHECKCATALOG</td>
+<td>Check the filegroups and the catalog consistency.</td>
+</tr>
+<tr>
+<td>CHECKALLOC,<wbr>CHECKTABLE,<wbr>CHECKCATALOG</td>
+<td>Check the disk space allocation structures, the tables and the indexed views, and the catalog consistency.</td>
+</tr>
+</table>
+<p>DatabaseIntegrityCheck uses these SQL Server DBCC commands: <a href="https://learn.microsoft.com/en-us/sql/t-sql/database-console-commands/dbcc-checkdb-transact-sql">DBCC CHECKDB</a> to check the database, <a href="https://learn.microsoft.com/en-us/sql/t-sql/database-console-commands/dbcc-checkfilegroup-transact-sql">DBCC CHECKFILEGROUP</a> to check the filegroups, <a href="https://learn.microsoft.com/en-us/sql/t-sql/database-console-commands/dbcc-checktable-transact-sql">DBCC CHECKTABLE</a> to check the tables and the indexed views, <a href="https://learn.microsoft.com/en-us/sql/t-sql/database-console-commands/dbcc-checkalloc-transact-sql">DBCC CHECKALLOC</a> to check the disk space allocation structures, and <a href="https://learn.microsoft.com/en-us/sql/t-sql/database-console-commands/dbcc-checkcatalog-transact-sql">DBCC CHECKCATALOG</a> to check the catalog consistency.</p>
+
+<h3 id="PhysicalOnly">PhysicalOnly</h3>
+<p>Limit the checks to the physical structures of the database.</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>Y</td>
+<td>Limit the checks to the physical structures of the database.</td>
+</tr>
+<tr>
+<td>N</td>
+<td>Do not limit the checks to the physical structures of the database. This is the default.</td>
+</tr>
+</table>
+<p>The PhysicalOnly option in DatabaseIntegrityCheck uses the PHYSICAL_ONLY option in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/database-console-commands/dbcc-checkdb-transact-sql">DBCC CHECKDB</a>, <a href="https://learn.microsoft.com/en-us/sql/t-sql/database-console-commands/dbcc-checkfilegroup-transact-sql">DBCC CHECKFILEGROUP</a>, and <a href="https://learn.microsoft.com/en-us/sql/t-sql/database-console-commands/dbcc-checktable-transact-sql">DBCC CHECKTABLE</a> commands.</p>
+
+<h3 id="DataPurity">DataPurity</h3>
+<p>Check for column values that are not valid or out of range.</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>Y</td>
+<td>Check for column values that are not valid or out of range.</td>
+</tr>
+<tr>
+<td>N</td>
+<td>Do not check for column values that are not valid or out of range. This is the default.</td>
+</tr>
+</table>
+<p>The DataPurity option in DatabaseIntegrityCheck uses the DATA_PURITY option in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/database-console-commands/dbcc-checkdb-transact-sql">DBCC CHECKDB</a> and <a href="https://learn.microsoft.com/en-us/sql/t-sql/database-console-commands/dbcc-checktable-transact-sql">DBCC CHECKTABLE</a> commands.</p>
+
+<h3 id="NoIndex">NoIndex</h3>
+<p>Do not check nonclustered indexes.</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>Y</td>
+<td>Do not check nonclustered indexes.</td>
+</tr>
+<tr>
+<td>N</td>
+<td>Check nonclustered indexes. This is the default.</td>
+</tr>
+</table>
+<p>The NoIndex option in DatabaseIntegrityCheck uses the NOINDEX option in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/database-console-commands/dbcc-checkdb-transact-sql">DBCC CHECKDB</a>, <a href="https://learn.microsoft.com/en-us/sql/t-sql/database-console-commands/dbcc-checkfilegroup-transact-sql">DBCC CHECKFILEGROUP</a>, <a href="https://learn.microsoft.com/en-us/sql/t-sql/database-console-commands/dbcc-checktable-transact-sql">DBCC CHECKTABLE</a>, and <a href="https://learn.microsoft.com/en-us/sql/t-sql/database-console-commands/dbcc-checkalloc-transact-sql">DBCC CHECKALLOC</a> commands.</p>
+
+<h3 id="ExtendedLogicalChecks">ExtendedLogicalChecks</h3>
+<p>Perform extended logical checks.</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>Y</td>
+<td>Perform extended logical checks.</td>
+</tr>
+<tr>
+<td>N</td>
+<td>Do not perform extended logical checks. This is the default.</td>
+</tr>
+</table>
+<p>The ExtendedLogicalChecks option in DatabaseIntegrityCheck uses the EXTENDED_LOGICAL_CHECKS option in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/database-console-commands/dbcc-checkdb-transact-sql">DBCC CHECKDB</a> command.</p>
+
+<p>You cannot combine the options PhysicalOnly and ExtendedLogicalChecks.</p>
+
+<h3 id="NoInformationalMessages">NoInformationalMessages</h3>
+<p>Suppress all informational messages.</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>Y</td>
+<td>Suppress all informational messages.</td>
+</tr>
+<tr>
+<td>N</td>
+<td>Do not suppress informational messages. This is the default.</td>
+</tr>
+</table>
+<p>The NoInformationalMessages option in DatabaseIntegrityCheck uses the NO_INFOMSGS option in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/database-console-commands/dbcc-checkdb-transact-sql">DBCC CHECKDB</a>, <a href="https://learn.microsoft.com/en-us/sql/t-sql/database-console-commands/dbcc-checkfilegroup-transact-sql">DBCC CHECKFILEGROUP</a>, <a href="https://learn.microsoft.com/en-us/sql/t-sql/database-console-commands/dbcc-checktable-transact-sql">DBCC CHECKTABLE</a>, <a href="https://learn.microsoft.com/en-us/sql/t-sql/database-console-commands/dbcc-checkalloc-transact-sql">DBCC CHECKALLOC</a>, and <a href="https://learn.microsoft.com/en-us/sql/t-sql/database-console-commands/dbcc-checkcatalog-transact-sql">DBCC CHECKCATALOG</a> commands.</p>
+
+<h3 id="TabLock">TabLock</h3>
+<p>Use locks instead of an internal database snapshot.</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>Y</td>
+<td>Use locks to perform the consistency checks.</td>
+</tr>
+<tr>
+<td>N</td>
+<td>Use an internal database snapshot to perform the consistency checks. This is the default.</td>
+</tr>
+</table>
+<p>The TabLock option in DatabaseIntegrityCheck uses the TABLOCK option in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/database-console-commands/dbcc-checkdb-transact-sql">DBCC CHECKDB</a>, <a href="https://learn.microsoft.com/en-us/sql/t-sql/database-console-commands/dbcc-checkfilegroup-transact-sql">DBCC CHECKFILEGROUP</a>, <a href="https://learn.microsoft.com/en-us/sql/t-sql/database-console-commands/dbcc-checktable-transact-sql">DBCC CHECKTABLE</a>, and <a href="https://learn.microsoft.com/en-us/sql/t-sql/database-console-commands/dbcc-checkalloc-transact-sql">DBCC CHECKALLOC</a> commands.</p>
+
+<h3 id="FileGroups">FileGroups</h3>
+<p>Select filegroups. The ALL_FILEGROUPS keyword is supported. The hyphen character (-) is used to exclude filegroups, and the percent character (%) is used for wildcard selection. All of these operations can be combined by using the comma (,).</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>ALL_FILEGROUPS</td>
+<td>All filegroups</td>
+</tr>
+<tr>
+<td>Db1.FileGroup1</td>
+<td>The filegroup FileGroup1 in the database Db1</td>
+</tr>
+<tr>
+<td>Db1.FileGroup1, Db2.FileGroup2</td>
+<td>The filegroup FileGroup1 in the database Db1 and the filegroup FileGroup2 in the database Db2</td>
+</tr>
+<tr>
+<td>ALL_FILEGROUPS, -Db1.FileGroup1</td>
+<td>All filegroups except the filegroup FileGroup1 in the database Db1</td>
+</tr>
+<tr>
+<td>Db1.%FileGroup%</td>
+<td>All filegroups in the database Db1 that have “FileGroup” in the name</td>
+</tr>
+</table>
+
+<p>This option can be used only if CHECKFILEGROUP is specified in the CheckCommands option.</p>
+
+<h3 id="Objects">Objects</h3>
+<p>Select objects. The ALL_OBJECTS keyword is supported. The hyphen character (-) is used to exclude objects, and the percent character (%) is used for wildcard selection. All of these operations can be combined by using the comma (,).</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>ALL_OBJECTS</td>
+<td>All objects</td>
+</tr>
+<tr>
+<td>Db1.Schema1.Tbl1</td>
+<td>The object Schema1.Tbl1 in the database Db1</td>
+</tr>
+<tr>
+<td>Db1.Schema1.Object1, Db2.Schema2.Object2</td>
+<td>The object Schema1.Object1 in the database Db1 and the object Schema2.Object2 in the database Db2</td>
+</tr>
+<tr>
+<td>ALL_OBJECTS, -Db1.Schema1.Object1</td>
+<td>All objects except the object Schema1.Object1 in the database Db1</td>
+</tr>
+<tr>
+<td>Db1.Schema1.%</td>
+<td>All objects in the schema Schema1 in the database Db1</td>
+</tr>
+</table>
+
+<p>This option can be used only if CHECKTABLE is specified in the CheckCommands option.</p>
+
+<h3 id="MaxDOP">MaxDOP</h3>
+<p>Specify the number of CPUs to use when checking the database, filegroup, or table. If this number is not specified, the global maximum degree of parallelism is used.</p>
+<p>The MaxDOP option in DatabaseIntegrityCheck uses the MAXDOP option in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/database-console-commands/dbcc-checkdb-transact-sql">DBCC CHECKDB</a>, <a href="https://learn.microsoft.com/en-us/sql/t-sql/database-console-commands/dbcc-checkfilegroup-transact-sql">DBCC CHECKFILEGROUP</a>, and <a href="https://learn.microsoft.com/en-us/sql/t-sql/database-console-commands/dbcc-checktable-transact-sql">DBCC CHECKTABLE</a> commands.</p>
+
+<!--#include virtual="includes/availability-groups.html" -->
+
+<h3 id="AvailabilityGroupReplicas">AvailabilityGroupReplicas</h3>
+<p>Specify which replicas in availability groups should be checked.</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>ALL</td>
+<td>Perform the checks on all replicas. This is the default.</td>
+</tr>
+<tr>
+<td>PRIMARY</td>
+<td>Perform the checks on the primary replica.</td>
+</tr>
+<tr>
+<td>SECONDARY</td>
+<td>Perform the checks on the secondary replicas.</td>
+</tr>
+<tr>
+<td>PREFERRED_BACKUP_REPLICA</td>
+<td>Perform the checks on the preferred backup replica.</td>
+</tr>
+</table>
+
+<!--#include virtual="includes/updateability.html" -->
+
+<!--#include virtual="includes/timelimit.html" -->
+
+<!--#include virtual="includes/locktimeout.html" -->
+
+<!--#include virtual="includes/lockmessageseverity.html" -->
+
+<!--#include virtual="includes/cacheavailabilitygroupstate.html" -->
+
+<!--#include virtual="includes/stringdelimiter.html" -->
+
+<h3 id="DatabaseOrder">DatabaseOrder</h3>
+<p>Specify the database order.</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>NULL</td>
+<td>The order in which the databases have been specified. Then ascending by the database name. This is the default.</td>
+</tr>
+<tr>
+<td>DATABASE_NAME_ASC</td>
+<td>Ascending by the database name</td>
+</tr>
+<tr>
+<td>DATABASE_NAME_DESC</td>
+<td>Descending by the database name</td>
+</tr>
+<tr>
+<td>DATABASE_SIZE_ASC</td>
+<td>Ascending by the database size</td>
+</tr>
+<tr>
+<td>DATABASE_SIZE_DESC</td>
+<td>Descending by the database size</td>
+</tr>
+<tr>
+<td>DATABASE_LAST_GOOD_CHECK_ASC</td>
+<td>Ascending by LastGoodCheckDbTime in DATABASEPROPERTYEX</td>
+</tr>
+<tr>
+<td>DATABASE_LAST_GOOD_CHECK_DESC</td>
+<td>Descending by LastGoodCheckDbTime in DATABASEPROPERTYEX</td>
+</tr>
+<tr>
+<td>REPLICA_LAST_GOOD_CHECK_ASC</td>
+<td>Ascending by the last successful checkdb in the dbo.CommandLog table</td>
+</tr>
+<tr>
+<td>REPLICA_LAST_GOOD_CHECK_DESC</td>
+<td>Descending by the last successful checkdb in the dbo.CommandLog table</td>
+</tr>
+</table>
+
+<!--#include virtual="includes/databasesinparallel.html" -->
+
+<!--#include virtual="includes/logtotable.html" -->
+
+<!--#include virtual="includes/execute.html" -->
+
+<h2 id="Examples">Examples</h2>
+
+<h3>A. Check the integrity of all user databases</h3>
+
+<pre class="sql">EXECUTE dbo.DatabaseIntegrityCheck
+@Databases = 'USER_DATABASES',
+@CheckCommands = 'CHECKDB'</pre>
+
+<h3>B. Check the physical integrity of all user databases</h3>
+
+<pre class="sql">EXECUTE dbo.DatabaseIntegrityCheck
+@Databases = 'USER_DATABASES',
+@CheckCommands = 'CHECKDB',
+@PhysicalOnly = 'Y'</pre>
+
+<h3>C. Check the integrity of all user databases, using the option not to check nonclustered indexes</h3>
+
+<pre class="sql">EXECUTE dbo.DatabaseIntegrityCheck
+@Databases = 'USER_DATABASES',
+@CheckCommands = 'CHECKDB',
+@NoIndex = 'Y'</pre>
+
+<h3>D. Check the integrity of all user databases, using the option to perform extended logical checks</h3>
+
+<pre class="sql">EXECUTE dbo.DatabaseIntegrityCheck
+@Databases = 'USER_DATABASES',
+@CheckCommands = 'CHECKDB',
+@ExtendedLogicalChecks = 'Y'</pre>
+
+<h3>E. Check the integrity of the filegroup PRIMARY in the database AdventureWorks</h3>
+
+<pre class="sql">EXECUTE dbo.DatabaseIntegrityCheck
+@Databases = 'AdventureWorks',
+@CheckCommands = 'CHECKFILEGROUP',
+@FileGroups = 'AdventureWorks.PRIMARY'</pre>
+
+<h3>F. Check the integrity of all filegroups except the filegroup PRIMARY in the database AdventureWorks</h3>
+
+<pre class="sql">EXECUTE dbo.DatabaseIntegrityCheck
+@Databases = 'USER_DATABASES',
+@CheckCommands = 'CHECKFILEGROUP',
+@FileGroups = 'ALL_FILEGROUPS, -AdventureWorks.PRIMARY'</pre>
+
+<h3>G. Check the integrity of the table Production.Product in the database AdventureWorks</h3>
+
+<pre class="sql">EXECUTE dbo.DatabaseIntegrityCheck
+@Databases = 'AdventureWorks',
+@CheckCommands = 'CHECKTABLE',
+@Objects = 'AdventureWorks.Production.Product'</pre>
+
+<h3>H. Check the integrity of all tables except the table Production.Product in the database AdventureWorks</h3>
+
+<pre class="sql">EXECUTE dbo.DatabaseIntegrityCheck
+@Databases = 'USER_DATABASES',
+@CheckCommands = 'CHECKTABLE',
+@Objects = 'ALL_OBJECTS, -AdventureWorks.Production.Product'</pre>
+
+<h3>I. Check the disk-space allocation structures of all user databases</h3>
+
+<pre class="sql">EXECUTE dbo.DatabaseIntegrityCheck
+@Databases = 'USER_DATABASES',
+@CheckCommands = 'CHECKALLOC'</pre>
+
+<h3>J. Check the catalog consistency of all user databases</h3>
+
+<pre class="sql">EXECUTE dbo.DatabaseIntegrityCheck
+@Databases = 'USER_DATABASES',
+@CheckCommands = 'CHECKCATALOG'</pre>
+
+<!--#include virtual="includes/execution.html" -->
+
+</main> <!-- main -->
+
+</div> <!-- content -->
+
+<!--#include virtual="includes/footer.html" -->
+
+</body>
+
+</html>

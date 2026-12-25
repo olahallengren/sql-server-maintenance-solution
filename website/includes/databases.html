@@ -1,0 +1,52 @@
+<h3 id="Databases">Databases</h3>
+<p>Select databases. The keywords SYSTEM_DATABASES, USER_DATABASES, ALL_DATABASES, and AVAILABILITY_GROUP_DATABASES are supported. The hyphen character (-) is used to exclude databases, and the percent character (%) is used for wildcard selection. All of these operations can be combined by using the comma (,).</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>SYSTEM_DATABASES</td>
+<td>All system databases (master, msdb, and model)</td>
+</tr>
+<tr>
+<td>USER_DATABASES</td>
+<td>All user databases</td>
+</tr>
+<tr>
+<td>ALL_DATABASES</td>
+<td>All databases</td>
+</tr>
+<tr>
+<td>AVAILABILITY_GROUP_DATABASES</td>
+<td>All databases in availability groups</td>
+</tr>
+<tr>
+<td>USER_DATABASES, -AVAILABILITY_GROUP_DATABASES</td>
+<td>All user databases that are not in availability groups</td>
+</tr>
+<tr>
+<td>Db1</td>
+<td>The database Db1</td>
+</tr>
+<tr>
+<td>Db1, Db2</td>
+<td>The databases Db1 and Db2</td>
+</tr>
+<tr>
+<td>USER_DATABASES, -Db1</td>
+<td>All user databases except Db1</td>
+</tr>
+<tr>
+<td>%Db%</td>
+<td>All databases that have “Db” in the name</td>
+</tr>
+<tr>
+<td>%Db%, -Db1</td>
+<td>All databases that have “Db” in the name except Db1</td>
+</tr>
+<tr>
+<td>ALL_DATABASES, -%Db%</td>
+<td>All databases that do not have “Db” in the name</td>
+</tr>
+</table>

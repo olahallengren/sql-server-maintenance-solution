@@ -1,0 +1,5 @@
+# Security contact for ola.hallengren.com and the SQL Server Maintenance Solution
+Contact: mailto:ola@hallengren.com
+Expires: 2027-12-31T00:00:00Z
+Preferred-Languages: en
+Canonical: https://ola.hallengren.com/.well-known/security.txt

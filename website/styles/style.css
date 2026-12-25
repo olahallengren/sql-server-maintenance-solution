@@ -1,0 +1,294 @@
+/* Core */
+
+body {
+    font: normal 0.875rem "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, sans-serif;
+    color: #333;
+    background-color: #FFF;
+    margin: 0;
+}
+
+h1 {
+    font: 600 1.3125rem "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, sans-serif;
+    color: #0F4275;
+    background-color: transparent;
+    padding-top: 4px;
+    padding-bottom: 4px;
+}
+
+h2 {
+    font: 600 1.125rem "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, sans-serif;
+    color: #0F4275;
+    background-color: transparent;
+    padding-top: 4px;
+    padding-bottom: 4px;
+}
+
+h3 {
+    font: 600 1rem "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, sans-serif;
+    color: #0F4275;
+    background-color: transparent;
+    padding-top: 4px;
+    padding-bottom: 4px;
+}
+
+table {
+    font: normal 0.875rem "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, sans-serif;
+    border-collapse:collapse;
+    border: 1px solid #ccc;
+}
+
+td {
+    text-align:left;
+    vertical-align:top;
+    padding: 4px 8px;
+    border: 1px solid #ccc;
+}
+
+th {
+    text-align:left;
+    vertical-align:top;
+    padding: 4px 8px;
+    border: 1px solid #ccc;
+}
+
+img {
+    border: none;
+}
+
+main {
+    display: block;
+}
+
+pre {
+    font: normal 0.8125rem Consolas, "SF Mono", Menlo, "DejaVu Sans Mono", "Courier New", monospace;
+    overflow-x: auto;
+}
+
+pre.sql {
+    background-color: #F6F8FA;
+    border-radius: 6px;
+    padding: 10px 14px;
+    width: fit-content;
+    max-width: 100%;
+}
+
+/* Header Styling */
+
+.skip-link {
+    position: absolute;
+    top: 0;
+    left: -9999px;
+    background-color: #0F4275;
+    color: #FFF;
+    padding: 8px 15px;
+    z-index: 100;
+}
+
+.skip-link:focus {
+    left: 0;
+}
+
+.header {
+    background-color: #0F4275;
+    padding: 20px 15px 8px 15px;
+    border-color: #336699;
+    border-style: solid;
+    border-width: 0 0 5px 0;
+}
+
+.header a {
+    font: 600 2rem "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, sans-serif;
+    line-height: 1.125;
+    letter-spacing: -1px;
+    color: #FFF;
+    text-decoration: none;
+}
+
+.header a:hover, .header a:link, .header a:visited, .header a:active{
+    text-decoration: none;
+    cursor: pointer;
+    color: #FFF;
+}
+
+#content {
+    display: grid;
+    grid-template-columns: 218px minmax(0, 1fr);
+}
+
+/* Main Content Styling */
+
+.main {
+    padding: 14px 25px 20px 18px;
+    min-width: 340px;
+    min-height: 1208px;
+    vertical-align: top;
+    border-color: #ccc;
+    border-width: 1px;
+    border-left-style: solid;
+    line-height: 150%;
+}
+
+.main p,
+.main ul,
+.main ol,
+.main table,
+.main h1,
+.main h2,
+.main h3 {
+    max-width: 900px;
+}
+
+.main a {
+    color: #3366CC;
+}
+
+.main a:visited {
+    color: #3366CC;
+}
+
+.main a:hover {
+    color: #FF0000;
+}
+
+.quote {
+    font: italic 0.875rem "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+/* Left Menu Styling */
+
+.menu {
+    vertical-align: top;
+    width: 191px;
+    padding: 20px 15px 15px 12px;
+}
+
+.menu .menu_title {
+    font: 600 1rem "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, sans-serif;
+    color: #0F4275;
+    border-bottom: 1px dotted #9CF;
+    padding: 2px 0;
+    margin: 0;
+}
+
+.menu .github {
+    margin-bottom: 23px;
+}
+
+.menu .github img {
+    margin: 25px 0px 0px 25px;
+}
+
+.menu .awards {
+    margin-bottom: 23px;
+}
+
+.menu .awards img {
+    margin: 25px 0px 0px 10px;
+}
+
+/* Navigation Styling */
+
+.leftnav {
+    list-style: none;
+    padding: 10px 0 0 10px;
+    margin: 0 0 20px 0;
+    line-height: 1.14;
+}
+
+.leftnav a {
+    text-decoration: underline;
+    color: #3366CC;
+    cursor: pointer;
+}
+
+.leftnav a:visited {
+    color: #3366CC;
+}
+
+.leftnav a:hover {
+    color: #FF0000;
+}
+
+.leftnav li {
+    margin-bottom: 6px;
+    padding-left: 12px;
+    text-indent: -12px;
+    line-height: 1.25;
+}
+
+/* Main Footer Styling */
+
+.main-footer {
+    border-color: #ccc;
+    border-width: 1px;
+    border-top-style: dotted;
+    margin-top: 20px;
+}
+
+/* Newsletter Styling */
+
+.newsletter {
+    width: 350px;
+}
+
+/* Testimonials Styling */
+
+.testimonials p {
+    padding-top: 4px;
+    padding-bottom: 4px;
+    padding-left: 24px;
+    padding-right: 24px;
+}
+
+/* Footer Styling */
+
+.footer {
+    bottom: 0;
+    padding: 18px 15px 18px 238px;
+    border-color: #ccc;
+    border-style: solid;
+    border-width: 1px 0 0 0;
+    text-align:left
+}
+
+.footer a {
+    color: #3366CC;
+}
+
+.footer a:visited {
+    color: #3366CC;
+}
+
+.footer a:hover {
+    color: #FF0000;
+}
+
+/* Version History Styling */
+
+.versions h2 {
+    font-size: 1rem;
+}
+
+/* Responsive Layout */
+
+@media (max-width: 760px) {
+    #content {
+        grid-template-columns: 1fr;
+    }
+    .main {
+        order: -1;
+        min-width: 0;
+        min-height: 0;
+        border-left: none;
+    }
+    .menu {
+        width: auto;
+        border-top: 1px solid #ccc;
+    }
+    .header a {
+        font-size: 1.3125rem;
+    }
+    .footer {
+        padding-left: 15px;
+    }
+}

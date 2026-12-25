@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://ola.hallengren.com/sitemap.xml

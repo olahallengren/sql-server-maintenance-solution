@@ -1,0 +1,1403 @@
+<!--#include virtual="includes/doctype.html" -->
+
+<html lang="en">
+
+<head>
+
+<title>SQL Server Maintenance Solution Version History</title>
+
+<!--#include virtual="includes/styles.html" -->
+
+<!--#include virtual="includes/http-equiv.html" -->
+
+<meta name="Description" content="Version history of the SQL Server Maintenance Solution">
+
+<!--#include virtual="includes/robots.html" -->
+
+</head>
+
+<body>
+
+<!--#include virtual="includes/header.html" -->
+
+<div id="content">
+
+<!--#include virtual="includes/menu.html" -->
+
+<main class="main versions" id="main">
+
+<h1>Version History</h1>
+
+<h2>21 December 2026</h2>
+
+<p>Fixed an issue in DatabaseBackup where the cleanup before the backup failed on Linux when the directory did not exist yet.</p>
+
+<p>Changed the maximum length of the file path in DatabaseBackup to 257 characters on Linux.</p>
+
+<p>Added a check in DatabaseBackup, DatabaseIntegrityCheck, and IndexOptimize that the tables Queue and QueueDatabase have the current data types when @DatabasesInParallel = 'Y'.</p>
+
+<p>Fixed an issue in DatabaseIntegrityCheck where DBCC CHECKCATALOG was run on databases that are read-only, in standby, or not online.</p>
+
+<h2>20 December 2026</h2>
+
+<p>Fixed an issue in IndexOptimize with rebuilding nonclustered indexes online with RESUMABLE = ON on tables with a timestamp column in the clustered index.</p>
+
+<p>Removed the period after the links in the error messages in the stored procedures. This makes the links easier to copy.</p>
+
+<h2>19 December 2026</h2>
+
+<p>Fixed an issue in DatabaseBackup where the first backup set in the file was verified, instead of the new backup set, when a backup was appended to an existing backup file.</p>
+
+<h2>12 December 2026</h2>
+
+<p>Optimized performance by retrieving information from sys.availability_groups and sys.availability_replicas at the start of the stored procedure execution, rather than for each database. This reduces the number of cluster calls.</p>
+
+<p>Optimized performance by not calling sys.fn_hadr_backup_is_preferred_replica when the backup preference of the availability group is PRIMARY.</p>
+
+<p>Added a new parameter @CacheAvailabilityGroupState to retrieve the information from sys.dm_hadr_availability_replica_states at the start of the stored procedure execution, rather than for each database. The default is N, but it can be set to Y to reduce the number of cluster calls.</p>
+
+<p>Fixed an issue in DatabaseBackup where a differential backup after an aborted full backup had the same size as a full backup. With @ChangeBackupType = 'Y', the backup is now changed to a full backup.</p>
+
+<p>Fixed an issue in DatabaseBackup where the size of a differential backup after an aborted full backup was calculated as zero, because modified_extent_page_count in sys.dm_db_file_space_usage is 0 in that state. The calculation now uses allocated_extent_page_count instead. This affects the number of backup files when using @MaxFileSize or @MinBackupSizeForMultipleFiles.</p>
+
+<h2>29 November 2026</h2>
+
+<p>Changed the check to determine whether a full or differential backup is in progress to only run on SQL Server 2022 CU28 and later, SQL Server 2025 CU11 and later, and Azure SQL Managed Instance.</p>
+
+<h2>12 September 2026</h2>
+
+<p>Optimized performance in DatabaseBackup by not calling sys.fn_hadr_backup_is_preferred_replica in Standard Edition.</p>
+
+<h2>16 August 2026</h2>
+
+<p>Added a check for double quotes in database names when backing up using Data Domain Boost.</p>
+
+<h2>9 August 2026</h2>
+
+<p>Improved the input parameter validation in DatabaseBackup.</p>
+
+<h2>8 August 2026</h2>
+
+<p>Improved the error messages in the stored procedures. Each message now explains what is supported and links to the relevant section of the documentation.</p>
+
+<p>Fixed an issue with DatabaseBackup when availability groups are in the RESOLVING state.</p>
+
+<h2>7 August 2026</h2>
+
+<p>Optimized performance in IndexOptimize by reducing calls to sys.dm_db_index_physical_stats for partitioned indexes.</p>
+
+<p>Fixed a bug where the entire index was rebuilt or reorganized instead of only the partition. This occurred under special conditions and was introduced in the 7 July 2026 release.</p>
+
+<h2>5 August 2026</h2>
+
+<p>Optimized performance in IndexOptimize by adding page count pre-filtering when using the @MinNumberOfPages and @MaxNumberOfPages parameters together with @PartitionLevel = 'N'.</p>
+
+<h2>4 August 2026</h2>
+
+<p>Optimized performance in IndexOptimize by adding another layer of pre-filtering with separate logic for index and statistics maintenance.</p>
+
+<h2>23 July 2026</h2>
+
+<p>Fixed an issue with DatabaseIntegrityCheck when availability groups are in the RESOLVING state.</p>
+
+<h2>22 July 2026</h2>
+
+<p>Fixed an issue where databases were not detected as availability group members when connecting through the listener of a contained availability group.</p>
+
+<p>Updated the [Output File Cleanup] job to use PowerShell instead of cmd.</p>
+
+<h2>21 July 2026</h2>
+
+<p>Added MaintenanceSolutionAzureSQLDatabase.sql, an installation script for Azure SQL Database.</p>
+
+<h2>19 July 2026</h2>
+
+<p>Updated the logging of parameters in DatabaseBackup, DatabaseIntegrityCheck, and IndexOptimize. Parameters are now logged one per line, for easier readability and to ensure that the logging is not truncated.</p>
+
+<h2>18 July 2026</h2>
+
+<p>Added a check to determine whether a full or differential backup is in progress before promoting a log backup. The check only runs in SQL Server 2022 CU26 and later, in SQL Server 2025 CU7 and later, and in Azure SQL Managed Instance.</p>
+
+<p>Optimized performance in IndexOptimize by adding pre-filtering of exclusions in the @Indexes parameter.</p>
+
+<h2>15 July 2026</h2>
+
+<p>Optimized performance in IndexOptimize by reducing calls to sys.dm_db_incremental_stats_properties.</p>
+
+<h2>14 July 2026</h2>
+
+<p>Optimized performance in IndexOptimize by adding pre-filtering when using the @Indexes parameter.</p>
+
+<h2>12 July 2026</h2>
+
+<p>Added support for excluding databases from log backups while they are being seeded, using the parameter @ExcludeSeedingFromLogBackup = 'Y'.</p>
+
+<h2>7 July 2026</h2>
+
+<p>Optimized performance in IndexOptimize by adding page count pre-filtering when using the @MinNumberOfPages and @MaxNumberOfPages parameters together with @PartitionLevel = 'Y'.</p>
+
+<h2>28 June 2026</h2>
+
+<p>Optimized performance in IndexOptimize by executing sub-queries at the right level, for example at the object or index level rather than at the partition level.</p>
+
+<h2>20 June 2026</h2>
+
+<p>Fixed an issue with NOINDEX for DBCC CHECKALLOC.</p>
+
+<h2>8 June 2026</h2>
+
+<p>Added support for DATA_COMPRESSION for index rebuilds.</p>
+
+<h2>7 June 2026</h2>
+
+<p>Added support for PERSIST_SAMPLE_PERCENT with the @StatisticsPersistSample parameter.</p>
+
+<h2>6 June 2026</h2>
+
+<p>Masked encryption keys for Quest LiteSpeed for SQL Server, Red Gate SQL Backup Pro, and Idera SQL Safe Backup.</p>
+
+<h2>31 May 2026</h2>
+
+<p>Changed DatabaseBackup to not allow non-copy-only backups on a distributed availability group forwarder by default. This prevents backups in the secondary availability group from interfering with the backup chain in the primary availability group. Set @AllowNonCopyOnlyBackupsOnForwarder = 'Y' to allow them.</p>
+
+<h2>30 May 2026</h2>
+
+<p>Added support for no table output with Dell EMC Data Domain Boost using @DataDomainBoostNoOutputTable = 'Y'.</p>
+
+<p>Improved support for online index rebuilds on Azure SQL Database and Azure SQL Managed Instance.</p>
+
+<p>Added support for backup using the ZSTD compression algorithm in Azure SQL Managed Instance with the SQL Server 2025 or Always-up-to-date update policy.</p>
+
+<p>Renamed the parameters @ModificationLevel, @LogSizeSinceLastLogBackup, and @TimeSinceLastLogBackup in DatabaseBackup to @MinModificationLevel, @MinLogSizeSinceLastLogBackup, and @MinTimeSinceLastLogBackup. MaintenanceSolution.sql changes any jobs to the new parameter names.</p>
+
+<h2>28 May 2026</h2>
+
+<p>Added support for distributed availability groups.</p>
+
+<h2>25 May 2026</h2>
+
+<p>Fixed an issue with backup on secondary replicas in Standard Edition.</p>
+
+<h2>24 May 2026</h2>
+
+<p>Fixed an issue with backup of the master database with contained availability groups.</p>
+
+<p>Added @NoInformationalMessages = 'Y' to the DatabaseIntegrityCheck jobs in MaintenanceSolution.sql.</p>
+
+<h2>23 May 2026</h2>
+
+<p>Fixed an issue with online index rebuilds when page locks are disabled.</p>
+
+<h2>22 May 2026</h2>
+
+<p>Fixed an issue with updating statistics on newly created tables.</p>
+
+<h2>20 May 2026</h2>
+
+<p>Improved diagnostics for cleanup of backup files.</p>
+
+<h2>18 May 2026</h2>
+
+<p>Fixed an issue with CHECKCATALOG on availability group secondaries.</p>
+
+<p>Fixed an issue with IndexOptimize on indexed views.</p>
+
+<h2>15 May 2026</h2>
+
+<p>Fixed an issue with resumable index rebuilds and the timestamp data type.</p>
+
+<p>Fixed an issue with resumable index rebuilds and computed columns.</p>
+
+<h2>13 May 2026</h2>
+
+<p>Replaced variable self-concatenation with STRING_AGG. The minimum required version is now SQL Server 2017. If you’re on SQL Server 2008-2016, you can <a href="/downloads-sql-server-2008-2016.html">download the last supported version</a>.</p>
+
+<h2>4 April 2026</h2>
+
+<p>Added support for backup encryption in SQL Server 2025 Standard Developer Edition.</p>
+
+<h2>20 December 2025</h2>
+
+<p>Added support for SQL Server 2025.</p>
+
+<h2>23 August 2025</h2>
+
+<p>Fixed an issue where log backups were not excluded for databases configured for log shipping.</p>
+
+<p>Added support for backup compression in SQL Server 2025 Standard Developer Edition.</p>
+
+<h2>22 July 2025</h2>
+
+<p>Improved logging of backups on secondary replicas. It now logs “Is backup operation supported on secondary replicas” to make troubleshooting easier.</p>
+
+<h2>19 July 2025</h2>
+
+<p>Improved version check logic for online index rebuilds in IndexOptimize.</p>
+
+<p>Added logging of the availability group database replica’s synchronization state and synchronization health.</p>
+
+<h2>17 July 2025</h2>
+
+<p>Added support for non-copy-only full and differential backups on secondary replicas in SQL Server 2025.</p>
+
+<h2>14 June 2025</h2>
+
+<p>Changed to use sys.dm_os_file_exists instead of xp_fileexist on SQL Server 2017 and later. Please note that sys.dm_os_file_exists requires read-attributes permission on all ancestor directories in the path, not only the target directory as with xp_fileexist.</p>
+
+<h2>9 June 2025</h2>
+
+<p>Fixed an issue with incorrect version check for online rebuild of indexes on tables with columnstore indexes.</p>
+
+<h2>24 May 2025</h2>
+
+<p>Added support for ZSTD compression in SQL Server 2025.</p>
+
+<p>Introduced the @CompressionLevel parameter for specifying compression levels (LOW, MEDIUM, HIGH).</p>
+
+<p>Introduced the @CompressionLevelNumeric parameter for third-party backup tools that use numeric compression levels.</p>
+
+<p>The @CompressionLevel parameter previously used for third-party tools has been replaced with @CompressionLevelNumeric. Users of third-party backup software need to update their scripts accordingly.</p>
+
+<h2>26 April 2025</h2>
+
+<p>Removed check against sys.dm_exec_requests in DatabaseBackup.</p>
+
+<h2>19 February 2025</h2>
+
+<p>Fixed an issue with reorganizing indexes in IndexOptimize.</p>
+
+<h2>16 February 2025</h2>
+
+<p>Added support for specifying a backup set name when using Dell EMC Data Domain Boost.</p>
+
+<h2>15 February 2025</h2>
+
+<p>Added a script to MaintenanceSolution.sql that updates the backup job parameters from @CheckSum to @Checksum.</p>
+
+<h2>12 February 2025</h2>
+
+<p>Fixed an issue when backing up databases in availability groups to Dell EMC Data Domain Boost.</p>
+
+<p>Fixed an issue with DatabaseIntegrityCheck and IndexOptimize on Azure SQL Database.</p>
+
+<p>Fixed an issue with DatabaseIntegrityCheck on the rdsadmin database on AWS RDS.</p>
+
+<h2>9 February 2025</h2>
+
+<p>Fixed an issue with MAX_DURATION and RESUMABLE.</p>
+
+<p>Fixed an issue with updating column statistics on a table where the clustered index is disabled.</p>
+
+<p>Fixed an issue where clustered and nonclustered indexes are rebuilt offline, if there is a columnstore index on the table.</p>
+
+<p>Added support for online rebuild of columnstore indexes.</p>
+
+<h2>8 February 2025</h2>
+
+<p>Improved support for availability groups with Data Domain Boost.</p>
+
+<p>Fixed an issue with IndexOptimize on the rdsadmin database on AWS RDS.</p>
+
+<p>Fixed an issue with resumable index operations on Azure SQL Database and Azure SQL Managed Instance.</p>
+
+<p>Fixed an issue with @ExecuteAsUser on non-readable secondary replicas.</p>
+
+<h2>28 January 2025</h2>
+
+<p>Added support for EXPIREDATE in DatabaseBackup.</p>
+
+<p>Added support for RETAINDAYS in DatabaseBackup.</p>
+
+<h2>26 January 2025</h2>
+
+<p>Fixed an issue in IndexOptimize with memory-optimized tables.</p>
+
+<h2>18 January 2025</h2>
+
+<p>Implemented workaround in IndexOptimize for an issue when querying sys.dm_db_index_physical_stats in the model database on Azure SQL Managed Instance.</p>
+
+<h2>15 January 2025</h2>
+
+<p>Fixed an issue in IndexOptimize with computed columns in the clustered index when using RESUMABLE.</p>
+
+<p>Implemented workaround in IndexOptimize for an issue when querying sys.dm_db_index_physical_stats in the master database on Azure SQL Managed Instance.</p>
+
+<h2>14 January 2025</h2>
+
+<p>Fixed an issue in IndexOptimize with updating incremental statistics when NORECOMPUTE is set.</p>
+
+<h2>13 January 2025</h2>
+
+<p>Fixed an issue in IndexOptimize with filtered indexes and @Resumable = 'Y'.</p>
+
+<h2>12 January 2025</h2>
+
+<p>Changed the default value of @NoInformationalMessages to N in DatabaseIntegrityCheck to align with native SQL Server commands.</p>
+
+<p>Fixed an issue in IndexOptimize when running with @PartitionLevel = 'N'.</p>
+
+<h2>7 January 2025</h2>
+
+<p>Added a new parameter @MinDatabaseSizeForDifferentialBackup to dynamically change the backup type for databases smaller than this size to full backup.</p>
+
+<p>Optimized performance in DatabaseBackup for a large number of databases.</p>
+
+<p>Added support for specifying a backup set name.</p>
+
+<p>Added support for a new token Weekday for directory structure and file name.</p>
+
+<p>Added support for cleanup when the BackupType is not in the directory structure.</p>
+
+<p>Added a check to determine whether a full or differential backup is in progress before promoting a log backup.</p>
+
+<p>Added a new parameter @NoInformationalMessages to DatabaseIntegrityCheck.</p>
+
+<h2>4 January 2025</h2>
+
+<p>Renamed the parameter in DatabaseBackup from @CheckSum to @Checksum. If you are using a case-sensitive instance, you will need to update your jobs. The February 15, 2025 release includes a script in MaintenanceSolution.sql that handles this automatically.</p>
+
+<p>Added support for specifying the STATS option in DatabaseBackup.</p>
+
+<p>Changed logic to only create subdirectories if they do not exist.</p>
+
+<h2>27 December 2024</h2>
+
+<p>Changed logic to skip databases in single user mode (as a number of users have reported issues with this).</p>
+
+<h2>14 December 2024</h2>
+
+<p>Fixed an issue with cleanup of old backup files before backup on Linux.</p>
+
+<h2>24 November 2024</h2>
+
+<p>Fixed an issue with backup @Directory = '/backup' on Linux.</p>
+
+<p>Fixed an issue with cleanup of old backup files on Linux.</p>
+
+<p>Fixed an issue with the version check for @DatabaseOrder = 'DATABASE_LAST_GOOD_CHECK_ASC' on Azure SQL Managed Instance.</p>
+
+<p>Fixed an issue with CHECKTABLE on tables with single quotes in the table name.</p>
+
+<p>Fixed an issue with server name check in DatabaseIntegrityCheck on case-sensitive instances.</p>
+
+<h2>23 November 2024</h2>
+
+<p>Added support for backup to URL when creating jobs using MaintenanceSolution.sql.</p>
+
+<h2>21 November 2024</h2>
+
+<p>Added support for specifying the case in the directory structure and file name.</p>
+
+<p>Added support for UTC time in the tokens used in the directory structure and file name.</p>
+
+<h2>18 November 2024</h2>
+
+<p>Fixed an issue with server name check in DatabaseBackup on case-sensitive instances.</p>
+
+<h2>14 November 2024</h2>
+
+<p>Added support for QAT backup compression using @CompressionAlgorithm = 'QAT_DEFLATE'.</p>
+
+<h2>12 November 2024</h2>
+
+<p>Fixed an issue with emojis in database names.</p>
+
+<p>Fixed an issue with the version check for backup encryption on Azure SQL Managed Instance.</p>
+
+<h2>27 October 2024</h2>
+
+<p>Added support for backup to AWS S3 storage.</p>
+
+<p>Added support for backup to Azure Blob Storage using Managed Identity.</p>
+
+<h2>2 January 2022</h2>
+
+<p>Fixed an issue in DatabaseBackup with databases in standby mode.</p>
+
+<p>Improved error messages in DatabaseBackup.</p>
+
+<h2>31 December 2021</h2>
+
+<p>Fixed an issue with performance when backing up large databases.</p>
+
+<p>Fixed an issue with backup to URL (page blobs) with compression when the database has TDE enabled.</p>
+
+<p>Fixed an issue with performing consistency checks of databases in emergency mode.</p>
+
+<h2>30 December 2021</h2>
+
+<p>Changed so that xp_create_subdir is only executed when subdirectories are created.</p>
+
+<p>Added a parameter, @DirectoryCheck, to control whether it should be checked if the root directory exists.</p>
+
+<h2>31 December 2020</h2>
+
+<p>Changed so that MAXTRANSFERSIZE is not added automatically for databases with TDE, on SQL Server 2019 CU5 and later.</p>
+
+<h2>6 December 2020</h2>
+
+<p>Fixed an issue with CHECKFILEGROUP and CHECKTABLE on secondary replicas.</p>
+
+<h2>5 December 2020</h2>
+
+<p>Added BACKUP_PROMOTION=NONE, when using Data Domain Boost.</p>
+
+<h2>29 November 2020</h2>
+
+<p>IndexOptimize: Added support for changing the execution context to any user.</p>
+
+<h2>28 November 2020</h2>
+
+<p>IndexOptimize: Added support for changing the execution context to the user dbo.</p>
+
+<p>Added a token for Week in DatabaseBackup.</p>
+
+<h2>26 November 2020</h2>
+
+<p>Optimized performance of availability group checks.</p>
+
+<p>Fixed an issue with read-only databases when using Data Domain Boost.</p>
+
+<h2>21 November 2020</h2>
+
+<p>Added a parameter to exclude databases configured for log shipping from log backups.</p>
+
+<h2>15 November 2020</h2>
+
+<p>Fixed an issue with backup compression on Azure SQL Database Managed Instance.</p>
+
+<h2>1 November 2020</h2>
+
+<p>Fixed an issue with using the default backup directory on Linux.</p>
+
+<h2>25 October 2020</h2>
+
+<p>Added support for cleanup of old backup files on Linux.</p>
+
+<p>Added support for backup to NUL on Linux.</p>
+
+<h2>26 January 2020</h2>
+
+<p>Added a parameter for the option DATA_PURITY.</p>
+
+<h2>11 January 2020</h2>
+
+<p>Fixed an issue where the stored procedures reported an error if you specify a database that does not exist.</p>
+
+<h2>9 January 2020</h2>
+
+<p>Added support for specifying a minimum size for when DatabaseBackup should back up to multiple files. The parameter for this is @MinBackupSizeForMultipleFiles.</p>
+
+<p>Added support for dynamically calculating the number of backup files, based on a parameter for the maximum file size. The parameter for this is @MaxFileSize.</p>
+
+<h2>8 January 2020</h2>
+
+<p>Added support for specifying a string delimiter.</p>
+
+<h2>6 January 2020</h2>
+
+<p>Fixed an issue with integrity checks against secondary replicas.</p>
+
+<h2>5 January 2020</h2>
+
+<p>Removed support for SQL Server 2005.</p>
+
+<h2>31 December 2019</h2>
+
+<p>Fixed an issue with deadlocks when you are processing databases in parallel.</p>
+
+<p>Changed to use sp_executesql in CommandExecute.</p>
+
+<h2>30 December 2019</h2>
+
+<p>Changed so that MAXTRANSFERSIZE is automatically set to 65537, for databases with TDE, when performing backup with compression in SQL Server 2016 and later.</p>
+
+<h2>29 December 2019</h2>
+
+<p>Added support for generating an Object Level Recovery Map when using LiteSpeed.</p>
+
+<p>Fixed an issue with database_id in IndexOptimize when running on Azure SQL Database.</p>
+
+<h2>26 December 2019</h2>
+
+<p>Added support for SQL Server 2019.</p>
+
+<p>Added support for the option FORMAT in DatabaseBackup.</p>
+
+<h2>14 June 2019</h2>
+
+<p>Added support for backup to NUL.</p>
+
+<h2>10 June 2019</h2>
+
+<p>Changed so that the Distribution database is considered a system database.</p>
+
+<h2>9 June 2019</h2>
+
+<p>Changed to use sys.databases instead of DATABASEPROPERTYEX.</p>
+
+<h2>7 June 2019</h2>
+
+<p>Changed to use the SQL Server Agent tokens DATE and TIME in output files.</p>
+
+<h2>22 May 2019</h2>
+
+<p>Added a {NumberOfFiles} token that can be used in file names.</p>
+
+<p>Performance optimization in DatabaseBackup. In the new version sys.dm_db_file_space_usage is only checked when you are using the smart differential backup feature.</p>
+
+<h2>28 April 2019</h2>
+
+<p>Fixed an issue with failed backups when the cluster service on the secondary replica is not running.</p>
+
+<h2>10 February 2019</h2>
+
+<p>Fixed an issue when backing up using Data Domain Boost 4.7.</p>
+
+<h2>13 January 2019</h2>
+
+<p>Improved input parameter checking for mirrored backup in DatabaseBackup.</p>
+
+<h2>12 January 2019</h2>
+
+<p>Added empty lines in output files for T-SQL job steps.</p>
+
+<h2>11 January 2019</h2>
+
+<p>Added tokens for MajorVersion, MinorVersion, and Millisecond in DatabaseBackup.</p>
+
+<h2>6 January 2019</h2>
+
+<p>Fixed an issue with ALTER INDEX commands in IndexOptimize.</p>
+
+<p>Changed so that a full backup is triggered if you perform a differential backup of the [master] database and are using @ChangeBackupType='Y'.</p>
+
+<p>Changed so that a full backup is triggered if you perform a differential backup, the base differential LSN is a VSS backup, and you are using @ChangeBackupType='Y'.</p>
+
+<p>Changed the severity from 16 to 10 for the check that databases, availability groups, filegroups, objects, and indexes exist.</p>
+
+<h2>5 January 2019</h2>
+
+<p>Changed to use the SQL Server Agent token JOBNAME in output files on SQL Server 2016 and later.</p>
+
+<h2>1 January 2019</h2>
+
+<p>Added support for striping to multiple storage accounts when backing up to URL.</p>
+
+<p>Improved performance of IndexOptimize.</p>
+
+<h2>30 December 2018</h2>
+
+<p>Fixed an issue with % in database names.</p>
+
+<h2>29 December 2018</h2>
+
+<p>Added support for smart differential backup in SQL Server 2014 SP3.</p>
+
+<p>Added support for smart transaction log backup in SQL Server 2014 SP3.</p>
+
+<p>Added support for setting MAXDOP when updating statistics in SQL Server 2014 SP3.</p>
+
+<p>Added support for @DatabaseOrder = 'LOG_SIZE_SINCE_LAST_LOG_BACKUP_ASC' and @DatabaseOrder = 'LOG_SIZE_SINCE_LAST_LOG_BACKUP_DESC' in DatabaseBackup in SQL Server 2014 SP3.</p>
+
+<p>Added support for @DatabaseOrder = 'DATABASE_LAST_GOOD_CHECK_ASC' and @DatabaseOrder = 'DATABASE_LAST_GOOD_CHECK_DESC' in DatabaseIntegrityCheck in SQL Server 2014 SP3.</p>
+
+<p>Fixed a bug with backup to URL on case-sensitive instances.</p>
+
+<p>Changed to allow leading spaces in database names.</p>
+
+<p>Fixed an issue with ALTER INDEX commands in IndexOptimize in SQL Server 2005.</p>
+
+<h2>28 October 2018</h2>
+
+<p>Fixed a bug with database order when you are using the option @DatabasesInParallel = 'Y'.</p>
+
+<h2>16 July 2018</h2>
+
+<p>Added a check that the database where you are creating the objects is in compatibility level 90 or higher.</p>
+
+<p>Added a check that ANSI_NULLS is set to ON for CommandExecute, DatabaseBackup, DatabaseIntegrityCheck, and IndexOptimize.</p>
+
+<p>Added a check that QUOTED_IDENTIFIER is set to ON for CommandExecute, DatabaseBackup, DatabaseIntegrityCheck, and IndexOptimize.</p>
+
+<h2>27 June 2018</h2>
+
+<p>Added support for mirrored backup to URL.</p>
+
+<h2>24 June 2018</h2>
+
+<p>Added support for setting the severity for lock timeouts and deadlocks in IndexOptimize. Use the parameter @LockMessageSeverity.</p>
+
+<h2>23 June 2018</h2>
+
+<p>Added support for @DatabaseOrder = 'DATABASE_LAST_GOOD_CHECK_ASC' and @DatabaseOrder = 'DATABASE_LAST_GOOD_CHECK_DESC' in DatabaseIntegrityCheck in SQL Server 2017 CU8.</p>
+
+<h2>20 June 2018</h2>
+
+<p>Added support for processing multiple databases in parallel. You can do this by creating multiple jobs with the same parameters, and adding the parameter @DatabasesInParallel = 'Y'.</p>
+
+<p>Added support for doing transaction log backup in the order of log_since_last_log_backup_mb in sys.dm_db_log_stats. Use the parameter @DatabaseOrder.</p>
+
+<h2>18 June 2018</h2>
+
+<p>Fixed an issue with “Invalid object name 'sys.master_files'.” on Azure SQL Database.</p>
+
+<h2>16 June 2018</h2>
+
+<p>Added support for specifying a percentage of modified rows for when the statistics should be updated. Use the parameter @StatisticsModificationLevel.</p>
+
+<p>Added support for doing checkdb in the order of when the databases were last checked. Use the parameter @DatabaseOrder.</p>
+
+<p>Added a @TimeLimit parameter in DatabaseIntegrityCheck.</p>
+
+<p>Added support for doing consistency checks on the preferred backup replica.</p>
+
+<h2>15 June 2018</h2>
+
+<p>Fixed an issue with “The length of the device name provided exceeds supported limit (maximum length is:259)”.</p>
+
+<h2>11 June 2018</h2>
+
+<p>Fixed an issue with online resumable index rebuilds.</p>
+
+<p>Changed the default backup directory in MaintenanceSolution.sql from 'C:\Backup' to NULL. NULL is the default backup directory for the SQL Server instance.</p>
+
+<h2>10 June 2018</h2>
+
+<p>Added a version timestamp in the header of the stored procedures. <a href="/scripts/misc/VersionCheck.sql" rel="nofollow">Here</a> is a script that you can use to check the version timestamps.</p>
+
+<h2>9 June 2018</h2>
+
+<p>Added support for online resumable index rebuilds. Use the parameter @Resumable.</p>
+
+<p>Added support for the option INIT in DatabaseBackup.</p>
+
+<h2>6 June 2018</h2>
+
+<p>Added support for incremental statistics. It will automatically update statistics on the partition level for incremental statistics, if you have @PartitionLevel = 'Y' (which is the default).</p>
+
+<h2>5 June 2018</h2>
+
+<p>Fixed an issue with “Arithmetic overflow error converting expression to data type int.” in IndexOptimize.</p>
+
+<h2>3 June 2018</h2>
+
+<p>Improved logging when updating statistics.</p>
+
+<h2>2 June 2018</h2>
+
+<p>Fixed an issue when backing up to Azure SQL Database Managed Instance.</p>
+
+<h2>1 June 2018</h2>
+
+<p>Added support for setting the maximum number of pages in IndexOptimize. Use the parameter @MaxNumberOfPages.</p>
+
+<p>Changed the name of the parameter @PageCountLevel to @MinNumberOfPages. If you are using @PageCountLevel in your jobs you need to change to @MinNumberOfPages.</p>
+
+<p>Added the directory and file name token {Description}.</p>
+
+<h2>30 May 2018</h2>
+
+<p>Added support for clusterless availability groups.</p>
+
+<h2>28 May 2018</h2>
+
+<p>Added support for specifying the database order. You do that by using the @Databases parameter. It works the same in DatabaseBackup, DatabaseIntegrityCheck, and IndexOptimize.</p>
+
+<p>Fixed an issue with the error “Cannot specify partition number in the alter index statement as the index is not partitioned” in IndexOptimize.</p>
+
+<h2>23 May 2018</h2>
+
+<p>Added support for a configurable directory structure. Use the parameters @DirectoryStructure and @AvailabilityGroupDirectoryStructure.</p>
+
+<p>Changed default behavior when you are backing up to URL: You will now get a directory structure (same as when you are backing up to disk). To back up directly to the URL, you can set @DirectoryStructure = NULL and @AvailabilityGroupDirectoryStructure = NULL.</p>
+
+<p>Added support for configurable file names. Use the parameters @FileName and @AvailabilityGroupFileName.</p>
+
+<p>Added support for configurable file extensions. Use the parameters @FileExtensionFull, @FileExtensionDiff, and @FileExtensionLog.</p>
+
+<h2>21 May 2018</h2>
+
+<p>Fixed an issue with the @@SERVERNAME check in DatabaseBackup.</p>
+
+<h2>13 May 2018</h2>
+
+<p>Changed script encoding to UTF-8.</p>
+
+<h2>10 May 2018</h2>
+
+<p>Added support for Dell EMC Data Domain Boost.</p>
+
+<h2>28 April 2018</h2>
+
+<p>Fixed an issue when running on Azure SQL Database.</p>
+
+<h2>27 April 2018</h2>
+
+<p>Added support for Azure SQL Database Managed Instance.</p>
+
+<h2>24 April 2018</h2>
+
+<p>Added support for smart differential backup in SQL Server 2016 SP2.</p>
+
+<p>Added support for smart transaction log backup in SQL Server 2016 SP2.</p>
+
+<p>Added support for setting MAXDOP when updating statistics in SQL Server 2016 SP2.</p>
+
+<h2>20 April 2018</h2>
+
+<p>Fixed a bug with smart differential backup and availability groups.</p>
+
+<p>Changed to T-SQL jobs for SQL Server 2012 and later.</p>
+
+<h2>13 April 2018</h2>
+
+<p>Added support for smart differential backup in SQL Server 2017. Use the parameters @ChangeBackupType and @ModificationLevel.</p>
+
+<p>Added support for smart transaction log backup in SQL Server 2017. Use the parameters @LogSizeSinceLastLogBackup and @TimeSinceLastLogBackup.</p>
+
+<h2>12 April 2018</h2>
+
+<p>Added support for setting MAXDOP when updating statistics in SQL Server 2017.</p>
+
+<h2>9 April 2018</h2>
+
+<p>Added support for Linux and Amazon RDS in the job creation in MaintenanceSolution.sql.</p>
+
+<h2>5 April 2018</h2>
+
+<p>Added the LiteSpeed option @AdaptiveCompression in DatabaseBackup.</p>
+
+<h2>2 April 2018</h2>
+
+<p>Fixed an issue with the input parameter checking for the @Indexes parameter.</p>
+
+<p>Improved output from stored procedures, when executed from SQL Server Agent T-SQL jobs.</p>
+
+<h2>31 March 2018</h2>
+
+<p>Added support for backup on SQL Server on Linux.</p>
+
+<h2>30 March 2018</h2>
+
+<p>Fixed an issue with the keyword AVAILABILITY_GROUP_DATABASES.</p>
+
+<p>Changed the scripts so that they first create a stub if the stored procedure does not exist, and then alter the stored procedure.</p>
+
+<h2>28 March 2018</h2>
+
+<p>Added support for striping of backups to Azure Blob Storage.</p>
+
+<p>Added support for MAXTRANSFERSIZE when backing up to Azure Blob Storage.</p>
+
+<p>Added support for BLOCKSIZE when backing up to Azure Blob Storage.</p>
+
+<h2>27 March 2018</h2>
+
+<p>Improved input parameter checking for @Databases, @AvailabilityGroups, @FileGroups, @Objects, and @Indexes.</p>
+
+<p>Added a check in DatabaseBackup that @@SERVERNAME is the same as SERVERPROPERTY('ServerName'). The check is only performed if Always On is enabled. The background for this is that sys.fn_hadr_backup_is_preferred_replica is not working correctly if @@SERVERNAME is not correct.</p>
+
+<h2>22 March 2018</h2>
+
+<p>Added a check for suspect databases in DatabaseBackup, DatabaseIntegrityCheck, and IndexOptimize.</p>
+
+<h2>21 March 2018</h2>
+
+<p>Fixed an issue with consistency checks on databases in availability groups in Standard Edition.</p>
+
+<h2>20 March 2018</h2>
+
+<p>Improved input parameter checking for @MaxTransferSize in DatabaseBackup.</p>
+
+<h2>2 October 2017</h2>
+
+<p>Added support for SQL Server 2017.</p>
+
+<h2>7 October 2016</h2>
+
+<p>Fixed a bug in DatabaseIntegrityCheck and IndexOptimize when running on Azure SQL Database.</p>
+
+<h2>6 October 2016</h2>
+
+<p>Fixed a collation conflict that occurred when creating the objects in a database with a collation other than the one in tempdb.</p>
+
+<h2>2 October 2016</h2>
+
+<p>Added support for selecting availability groups in DatabaseBackup, DatabaseIntegrityCheck, and IndexOptimize, using a new parameter, @AvailabilityGroups.</p>
+
+<p>Added a new keyword, AVAILABILITY_GROUP_DATABASES in the @Databases parameter in DatabaseBackup, DatabaseIntegrityCheck, and IndexOptimize.</p>
+
+<p>Added support for selecting READ_ONLY/READ_WRITE databases in DatabaseBackup and DatabaseIntegrityCheck.</p>
+
+<h2>28 September 2016</h2>
+
+<p>Changed the way spaces in database names are handled in directory names and file names in DatabaseBackup. Before, all spaces in the database name were removed. Now only leading and trailing spaces are removed.</p>
+
+<h2>25 September 2016</h2>
+
+<p>Improved handling of databases with Transparent Data Encryption (TDE) together with backup compression. If you have databases with TDE in SQL Server 2014 and earlier, backup compression is not used. If you have databases with TDE in SQL Server 2016, backup compression is used if MAXTRANSFERSIZE is greater than 65536. You can read more in this <a href="https://learn.microsoft.com/en-us/archive/blogs/sqlcat/sqlsweet16-episode-1-backup-compression-for-tde-enabled-databases">SQLCAT blog post</a>.</p>
+
+<p>Added support for shared access signatures when backing up to Azure Blob Storage.</p>
+
+<p>Added an option to control which replicas in availability groups should be checked in DatabaseIntegrityCheck.</p>
+
+<p>Fixed an issue with updating of statistics on memory-optimized tables in SQL Server 2016.</p>
+
+<p>Changed so that line breaks are allowed when selecting databases, indexes, filegroups, objects, and directories.</p>
+
+<h2>22 September 2016</h2>
+
+<p>Added support for the option MAXDOP in DatabaseIntegrityCheck.</p>
+
+<h2>20 June 2016</h2>
+
+<p>Added support for SQL Server 2016.</p>
+
+<h2>19 July 2015</h2>
+
+<p>Fixed an issue with IndexOptimize when running on Azure SQL Database.</p>
+
+<h2>25 January 2015</h2>
+
+<p>Added support for integrity check on Azure SQL Database.</p>
+
+<h2>26 December 2014</h2>
+
+<p>Added support for index and statistics maintenance on Azure SQL Database.</p>
+
+<h2>30 November 2014</h2>
+
+<p>Added support for checking the integrity of tempdb.</p>
+
+<h2>24 November 2014</h2>
+
+<p>Added support for deleting old backup files, before the backup is performed.</p>
+
+<h2>31 October 2014</h2>
+
+<p>Added support for mirrored backup.</p>
+
+<h2>6 October 2014</h2>
+
+<p>Improved input parameter checking for certificates and asymmetric keys.</p>
+
+<h2>5 October 2014</h2>
+
+<p>Added support for backup to Azure Blob Storage.</p>
+
+<h2>4 October 2014</h2>
+
+<p>Added support for the option NORECOVERY in DatabaseBackup.</p>
+
+<p>Fixed an issue with DBCC CHECKFILEGROUP and memory-optimized filegroups.</p>
+
+<p>Fixed an issue with DBCC CHECKTABLE and memory-optimized tables.</p>
+
+<p>Fixed an issue with the option READ_WRITE_FILEGROUPS and the master database.</p>
+
+<h2>24 March 2014</h2>
+
+<p>Added support for updating of statistics on memory-optimized tables in SQL Server 2014.</p>
+
+<h2>22 March 2014</h2>
+
+<p>Added support for backup encryption in SQL Server 2014.</p>
+
+<p>Added support for low priority lock wait options for online index rebuilds in SQL Server 2014.</p>
+
+<h2>19 March 2014</h2>
+
+<p>Added support for SQL Server 2014.</p>
+
+<p>Changed to use the SQL Server Agent token SQLLOGDIR for output files.</p>
+
+<p>Changed the @CleanupTime parameter in the backup jobs (new jobs only) in MaintenanceSolution.sql from 24 (24 hours) to NULL (no files are deleted).</p>
+
+<h2>18 March 2014</h2>
+
+<p>Fixed an issue with cleanup of backup files. If you were using availability groups, and did full and differential backups on the primary replica, and transaction log backups on the secondary replica, and there has been a failover, then cleanup of transaction log backup files was not working.</p>
+
+<h2>23 February 2014</h2>
+
+<p>Fixed an issue with DatabaseIntegrityCheck and IndexOptimize when running on Amazon RDS.</p>
+
+<h2>16 February 2014</h2>
+
+<p>Changed name of the parameter @EncryptionType to @EncryptionAlgorithm.</p>
+
+<p>Changed name of encryption algorithms, from AES-128 to AES_128, and from AES-256 to AES_256.</p>
+
+<p>Removed support for Red Gate SQL HyperBac.</p>
+
+<h2>12 February 2014</h2>
+
+<p>Fixed an issue with cleanup of backup files. If you were using availability groups, and did full and differential backups on the primary replica, and transaction log backups on the secondary replica, then cleanup of transaction log backup files was not working.</p>
+
+<h2>7 February 2014</h2>
+
+<p>Fixed an issue with rebuilding indexes on views and computed columns.</p>
+
+<h2>31 January 2014</h2>
+
+<p>Added support for online rebuild of partitions in SQL Server 2014.</p>
+
+<p>Changed default for the @PartitionLevel parameter to 'Y'.</p>
+
+<h2>19 January 2014</h2>
+
+<p>Removed edition check for the @PartitionLevel parameter. On Standard Edition it will work the same as if it were Enterprise Edition, and no tables were partitioned.</p>
+
+<h2>23 December 2013</h2>
+
+<p>There is an issue in SQL Server with rebuilding an index online, if the index does not have ALLOW_PAGE_LOCKS enabled (kb article 2292737). The issue is that if you use multiple CPUs, the index will become more fragmented when you rebuild it. If IndexOptimize runs into this situation it changes the max degree of parallelism to 1 for that index. I have changed the workaround so that it applies to all versions.</p>
+
+<h2>22 September 2013</h2>
+
+<p>Optimized the cleanup of backup files.</p>
+
+<h2>12 September 2013</h2>
+
+<p>Improved handling for an issue in which a database exceeded the maximum length for a backup device.</p>
+
+<h2>2 September 2013</h2>
+
+<p>Added logging of backup preference for availability groups.</p>
+
+<h2>15 June 2013</h2>
+
+<p>Changed to use SERVERPROPERTY to get the SQL Server error log directory.</p>
+
+<h2>9 June 2013</h2>
+
+<p>Added support for overriding the backup preference for availability groups.</p>
+
+<h2>23 May 2013</h2>
+
+<p>Fixed an issue with disabled columnstore indexes in IndexOptimize.</p>
+
+<h2>19 May 2013</h2>
+
+<p>Added support for indexes and statistics on objects that are created by internal SQL Server components.</p>
+
+<p>Optimized performance in DatabaseBackup, DatabaseIntegrityCheck, and IndexOptimize when selecting a large number of databases.</p>
+
+<h2>30 April 2013</h2>
+
+<p>Added support for setting the LOCK_TIMEOUT in DatabaseIntegrityCheck and IndexOptimize. The LOCK_TIMEOUT is not set by default.</p>
+
+<h2>17 March 2013</h2>
+
+<p>Added support for setting the maximum transfer size in Red Gate SQL Backup.</p>
+
+<h2>2 March 2013</h2>
+
+<p>Fixed an issue in which IndexOptimize did not return the correct return code.</p>
+
+<h2>17 February 2013</h2>
+
+<p>Optimized performance in DatabaseBackup for servers with a large number of databases.</p>
+
+<h2>4 February 2013</h2>
+
+<p>Changed to use path in sys.dm_os_server_diagnostics_log_configurations to get the SQL Server error log directory.</p>
+
+<h2>12 January 2013</h2>
+
+<p>Changed error messages in DatabaseBackup, DatabaseIntegrityCheck, and IndexOptimize.</p>
+
+<h2>8 January 2013</h2>
+
+<p>Moved the code that selects databases into the stored procedures DatabaseBackup, DatabaseIntegrityCheck, and IndexOptimize.</p>
+
+<h2>5 January 2013</h2>
+
+<p>Fixed an issue in which transaction log backups were not deleted when the last full or differential backup was a copy_only backup.</p>
+
+<h2>28 December 2012</h2>
+
+<p>Changed IndexOptimize to check modification_counter in sys.dm_db_stats_properties, to determine whether any rows have been modified since the most recent statistics update.</p>
+
+<h2>26 November 2012</h2>
+
+<p>Changed the behavior in DatabaseBackup so that databases that are set up for log shipping are skipped when you perform log backups.</p>
+
+<h2>28 October 2012</h2>
+
+<p>Fixed a locking issue with IndexOptimize when running multiple sessions in parallel.</p>
+
+<h2>4 September 2012</h2>
+
+<p>Fixed an issue with backup compression in SQL Server 2012 Business Intelligence Edition.</p>
+
+<h2>1 September 2012</h2>
+
+<p>Fixed an issue with performing a differential backup of a database with no full backup in SQL Server 2005.</p>
+
+<h2>29 July 2012</h2>
+
+<p>Added a check for columnstore indexes in IndexOptimize.</p>
+
+<h2>8 July 2012</h2>
+
+<p>Added support for striping of backups across multiple drives.</p>
+
+<h2>1 July 2012</h2>
+
+<p>Added support for check of filegroups in DatabaseIntegrityCheck.</p>
+
+<p>Added support for check of tables and indexed views in DatabaseIntegrityCheck.</p>
+
+<p>Added support for check of disk space allocation structures in DatabaseIntegrityCheck.</p>
+
+<p>Added support for check of catalog consistency in DatabaseIntegrityCheck.</p>
+
+<h2>30 June 2012</h2>
+
+<p>Changed the maximum compression level for LiteSpeed from 10 to 8.</p>
+
+<h2>22 June 2012</h2>
+
+<p>Added support for the READ_WRITE_FILEGROUPS option in DatabaseBackup.</p>
+
+<h2>17 June 2012</h2>
+
+<p>Fixed an issue with a deadlock that occurred when querying the catalog view sys.database_recovery_status in SQL Server 2012.</p>
+
+<h2>20 May 2012</h2>
+
+<p>Changed the way backup of availability groups works. Full (non-copy-only) and differential backups are performed on the primary replica. Full copy-only backups and transaction log backups are performed on the preferred replica.</p>
+
+<p>Added logging of availability groups and availability group roles.</p>
+
+<p>Added cluster name and availability group name to the backup directory and filename, for databases in availability groups.</p>
+
+<h2>14 April 2012</h2>
+
+<p>Added support for backing up preferred replicas in SQL Server 2012 AlwaysOn Availability Groups.</p>
+
+<h2>10 March 2012</h2>
+
+<p>Added support for SQL Server 2012.</p>
+
+<p>Added support for online rebuilding of indexes with varchar(max), nvarchar(max), varbinary(max), or XML data types or large CLR types in SQL Server 2012.</p>
+
+<h2>12 February 2012</h2>
+
+<p>Added support for deleting old output files on international versions of Windows.</p>
+
+<h2>30 December 2011</h2>
+
+<p>Added support for specifying an output file directory in MaintenanceSolution.sql.</p>
+
+<p>Added support for specifying @LogToTable in MaintenanceSolution.sql.</p>
+
+<h2>17 December 2011</h2>
+
+<p>Fixed an issue with the job that deletes old output files.</p>
+
+<h2>26 November 2011</h2>
+
+<p>Fixed an issue that occurred when deleting encrypted Red Gate SQL Backup backup files.</p>
+
+<h2>23 October 2011</h2>
+
+<p>Added support for backup encryption that uses LiteSpeed for SQL Server, Red Gate SQL Backup and SQL HyperBac, or Idera SQL Safe Backup.</p>
+
+<h2>17 October 2011</h2>
+
+<p>Fixed an issue with rebuilding indexes on views of databases in compatibility level 80.</p>
+
+<h2>4 September 2011</h2>
+
+<p>Improved the checking of output filenames when creating jobs.</p>
+
+<h2>24 August 2011</h2>
+
+<p>Improved the checking of the @LogToTable parameter.</p>
+
+<h2>21 August 2011</h2>
+
+<p>Changed the command type for transaction log backups to BACKUP_LOG.</p>
+
+<h2>11 August 2011</h2>
+
+<p>The table CommandLog is now created in MaintenanceSolution.sql.</p>
+
+<p>Added a job for deleting old rows in CommandLog.</p>
+
+<h2>8 August 2011</h2>
+
+<p>Fixed an issue in which blank lines were not displayed when executing the stored procedures in SQL Server Management Studio.</p>
+
+<h2>4 August 2011</h2>
+
+<p>Added COPY_ONLY to backup directory and filename.</p>
+
+<p>Added support for deleting old backup files when performing COPY_ONLY backups.</p>
+
+<h2>1 August 2011</h2>
+
+<p>Modified a download link to one of the backup-application vendors.</p>
+
+<h2>31 July 2011</h2>
+
+<p>Aligned the positions of the @FragmentationLow, @FragmentationMedium, and @FragmentationHigh parameters with the @FragmentationLevel1 and @FragmentationLevel2 parameters. If you are passing the parameters to the stored procedure by name (recommended), this change will not affect you.</p>
+
+<h2>30 July 2011</h2>
+
+<p>Added download links to error messages if you select a backup application that is not installed.</p>
+
+<h2>9 July 2011</h2>
+
+<p>Added support for logging commands to a table by using the @LogToTable parameter.</p>
+
+<h2>18 June 2011</h2>
+
+<p>Jobs are now created under the [Database Maintenance] category.</p>
+
+<h2>15 May 2011</h2>
+
+<p>Optimized performance in IndexOptimize for databases with a large number of indexes.</p>
+
+<h2>4 March 2011</h2>
+
+<p>Added handling for an issue in which a database with a very long name exceeded the maximum length for a backup device.</p>
+
+<p>Added support for the TABLOCK option in DatabaseIntegrityCheck.</p>
+
+<h2>20 January 2011</h2>
+
+<p>Added support for Idera SQL Safe Backup.</p>
+
+<h2>16 January 2011</h2>
+
+<p>Added support for a delay between index commands in IndexOptimize.</p>
+
+<h2>8 January 2011</h2>
+
+<p>Added @FragmentationHigh, @FragmentationMedium, and @FragmentationLow parameters for defining your preferred index maintenance.</p>
+
+<p>Added the @UpdateStatistics parameter for updating statistics.</p>
+
+<h2>25 December 2010</h2>
+
+<p>Added support for setting the number of threads in LiteSpeed for SQL Server and Red Gate SQL Backup.</p>
+
+<p>Added support for setting the maximum CPU usage in LiteSpeed for SQL Server.</p>
+
+<h2>9 December 2010</h2>
+
+<p>Added support for updating column statistics.</p>
+
+<p>Added support for updating statistics only when the data has been modified. Set @OnlyModifiedStatistics = 'Y' to use this option.</p>
+
+<p>Added support for updating statistics by using the RESAMPLE option. Set @StatisticsResample = 'Y' to use this option.</p>
+
+<p>Added support for updating statistics using NORECOMPUTE on statistics that are disabled for auto-update.</p>
+
+<p>Optimized performance in IndexOptimize. It now queries the DMV sys.dm_db_index_physical_stats only if needed.</p>
+
+<h2>12 September 2010</h2>
+
+<p>Added support for the PAD_INDEX option in IndexOptimize.</p>
+
+<h2>15 August 2010</h2>
+
+<p>Improved error handling in IndexOptimize, in situations when the query that selects indexes from the system tables is blocked.</p>
+
+<h2>3 August 2010</h2>
+
+<p>Added support for selecting schemas, objects, and indexes in IndexOptimize.</p>
+
+<h2>21 July 2010</h2>
+
+<p>Added support for creating a backup description.</p>
+
+<h2>20 July 2010</h2>
+
+<p>Added support for Red Gate SQL HyperBac backup compression.</p>
+
+<p>Changed the file extension for Red Gate SQL Backup backups; the SQL Backup default file extension .sqb is now used.</p>
+
+<p>Changed the behavior for COPY_ONLY backups; deleting old backup files when you’re performing a COPY_ONLY backup is no longer supported.</p>
+
+<h2>30 May 2010</h2>
+
+<p>Fixed a collation conflict that occurred when creating the objects in a database with a collation other than the one in tempdb.</p>
+
+<h2>23 May 2010</h2>
+
+<p>Changed the default for backup compression. The compression default in sys.configurations is now used.</p>
+
+<h2>16 May 2010</h2>
+
+<p>Added a job for purging job history, using the stored procedure sp_purge_jobhistory.</p>
+
+<p>Added a job for purging backup history, using the stored procedure sp_delete_backuphistory.</p>
+
+<p>Added a job for deleting output files.</p>
+
+<h2>15 May 2010</h2>
+
+<p>Added a workaround for an issue in SQL Server 2005, SQL Server 2008, and SQL Server 2008 R2, in which fragmentation sometimes remains in an index that has page locking disabled, when you use multiple CPUs to rebuild the index online. The workaround is in IndexOptimize setting MAXDOP = 1, when you rebuild an index that has page locking disabled online.</p>
+
+<h2>14 May 2010</h2>
+
+<p>DatabaseBackup now supports backup compression in SQL Server 2008 R2 Standard Edition.</p>
+
+<h2>26 April 2010</h2>
+
+<p>Added support for SQL Server 2008 R2.</p>
+
+<h2>5 December 2009</h2>
+
+<p>Added support for setting the compression level when you use LiteSpeed for SQL Server or Red Gate SQL Backup.</p>
+
+<h2>21 November 2009</h2>
+
+<p>Added support for backing up to multiple files.</p>
+
+<p>Added support for Red Gate SQL Backup.</p>
+
+<h2>13 November 2009</h2>
+
+<p>Added support for the BLOCKSIZE option in DatabaseBackup.</p>
+
+<p>Added support for the BUFFERCOUNT option in DatabaseBackup.</p>
+
+<p>Added support for the MAXTRANSFERSIZE option in DatabaseBackup.</p>
+
+<h2>22 August 2009</h2>
+
+<p>Added support for selecting all databases: @Databases = 'ALL_DATABASES'.</p>
+
+<p>Added support for databases in single-user mode.</p>
+
+<p>Added a check in DatabaseBackup to determine whether database names are unique in the file system.</p>
+
+<h2>6 August 2009</h2>
+
+<p>Added the @TimeLimit parameter in IndexOptimize. Use this parameter to set the time in seconds, after which no commands are executed.</p>
+
+<h2>1 August 2009</h2>
+
+<p>Added support for the EXTENDED_LOGICAL_CHECKS option in DatabaseIntegrityCheck.</p>
+
+<p>Added support for the CHECKSUM option in DatabaseBackup.</p>
+
+<p>Added support for a default backup directory in DatabaseBackup.</p>
+
+<p>Added a check for databases in standby mode in DatabaseBackup.</p>
+
+<h2>20 June 2009</h2>
+
+<p>Changed the behavior in DatabaseBackup so that when deleting old log backups, the procedure doesn’t delete any log backups that are newer than the most recent full or differential backup.</p>
+
+<h2>6 June 2009</h2>
+
+<p>Added support for printing commands without executing them. Set the new @Execute parameter to 'N' to use this option.</p>
+
+<h2>21 May 2009</h2>
+
+<p>Added support for rebuilding and reorganizing partitioned indexes on the partition level. Set the new @PartitionLevel parameter to 'Y' to use this option.</p>
+
+<h2>10 May 2009</h2>
+
+<p>Added support for LiteSpeed for SQL Server backup.</p>
+
+<p>Added the ability to exclude indexes on read-only file-groups in IndexOptimize.</p>
+
+<h2>16 April 2009</h2>
+
+<p>Added support for XML indexes.</p>
+
+<p>Added support for spatial indexes.</p>
+
+<p>Added support for indexed views.</p>
+
+<p>Added a check for large CLR types in IndexOptimize.</p>
+
+<p>Added a check for indexes with page locking disabled in IndexOptimize.</p>
+
+<h2>1 March 2009</h2>
+
+<p>Added support for the COMPRESSION option in DatabaseBackup.</p>
+
+<p>Added support for the COPY_ONLY option in DatabaseBackup.</p>
+
+<p>Added a check to determine whether a differential backup can be done, before performing a differential backup in DatabaseBackup.</p>
+
+<p>Added a check to determine whether a transaction log backup can be done, before performing a transaction log backup in DatabaseBackup.</p>
+
+<p>Added the default parameter value 'N' for backup verification in DatabaseBackup.</p>
+
+<p>Added the default parameter value NULL for cleanup of old backups in DatabaseBackup.</p>
+
+<p>Fixed an issue in DatabaseBackup in which non-Latin characters in the backup directory name generated an error.</p>
+
+<p>Added support for the NOINDEX option in DatabaseIntegrityCheck.</p>
+
+<p>Added support for the PHYSICAL_ONLY option in DatabaseIntegrityCheck.</p>
+
+<p>DatabaseIntegrityCheck now uses the ALL_ERRORMSGS option to log all errors.</p>
+
+<p>Added support for the MAXDOP option in IndexOptimize.</p>
+
+<p>Added support for the SORT_IN_TEMPDB option in IndexOptimize.</p>
+
+<p>Added support for the FILLFACTOR option in IndexOptimize.</p>
+
+<p>Added support for the LOB_COMPACTION option in IndexOptimize.</p>
+
+<p>Added support for the SAMPLE and FULLSCAN options in IndexOptimize.</p>
+
+<p>Added support for the exclusion of disabled and hypothetical indexes in IndexOptimize.</p>
+
+<p>Added support for the exclusion of read-only databases in IndexOptimize.</p>
+
+<p>Added support for wild-cards in the database selection.</p>
+
+<p>Added logging of duration for all commands.</p>
+
+<p>Fixed an issue in which percent characters (%) in database, schema, table, or index names generated an error.</p>
+
+<p>Fixed an issue in the installation script, in which SQL Server Agent check did not work in SQL Server Express.</p>
+
+<h2>2 August 2008</h2>
+
+<p>Added support for SQL Server 2008.</p>
+
+<p>Added support for non-Latin characters in database, schema, object, and index names.</p>
+
+<p>Added support for single quotes (') in schema, object, and index names.</p>
+
+<p>Added support for case-sensitive databases.</p>
+
+<p>Added support for characters in database names that are not allowed in the file system (\ / : * ? " &lt; &gt; |).</p>
+
+<p>Added support for backing up to UNC paths.</p>
+
+<p>Changed the behavior in DatabaseBackup so that databases that are in simple recovery model are skipped when you perform log backups.</p>
+
+<p>Changed the behavior in DatabaseBackup, DatabaseIntegrityCheck, and IndexOptimize so that database snapshots are excluded.</p>
+
+<p>Fixed an issue in IndexOptimize, in which a nonclustered index with a varchar(max), nvarchar(max), or varbinary(max) data type in an included column cannot be rebuilt online.</p>
+
+<p>Improved error handling in IndexOptimize when the query that is checking the fragmentation is blocked.</p>
+
+<p>Improved logging.</p>
+
+<h2>1 January 2008</h2>
+
+<p>This is the initial version of the SQL Server Maintenance Solution.</p>
+
+</main> <!-- main -->
+
+</div> <!-- content -->
+
+<!--#include virtual="includes/footer.html" -->
+
+</body>
+
+</html>
