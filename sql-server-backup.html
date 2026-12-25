@@ -1,0 +1,1489 @@
+<!--#include virtual="includes/doctype.html" -->
+
+<html lang="en">
+
+<head>
+
+<title>SQL Server Backup</title>
+
+<!--#include virtual="includes/styles.html" -->
+
+<!--#include virtual="includes/http-equiv.html" -->
+
+<meta name="Description" content="SQL Server Maintenance Solution for running backups in SQL Server 2017, 2019, 2022, and 2025">
+
+<!--#include virtual="includes/robots.html" -->
+
+</head>
+
+<body>
+
+<!--#include virtual="includes/header.html" -->
+
+<div id="content">
+
+<!--#include virtual="includes/menu.html" -->
+
+<main class="main" id="main">
+
+<h1>SQL Server Backup</h1>
+
+<p>DatabaseBackup is the SQL Server Maintenance Solution’s stored procedure for backing up databases.</p>
+
+<h2 id="Download">Download</h2>
+
+<p>Download the script for your platform:</p>
+
+<ul>
+<li><a href="/scripts/MaintenanceSolution.sql" rel="nofollow">MaintenanceSolution.sql</a>: SQL Server 2017, SQL Server 2019, SQL Server 2022, SQL Server 2025, and Azure SQL Managed Instance. This script creates all the objects and jobs that you need.</li>
+</ul>
+
+<p>You can also <a href="/downloads.html">download</a> the objects as separate scripts. The SQL Server Maintenance Solution is available on <a href="https://github.com/olahallengren/sql-server-maintenance-solution">GitHub</a>.</p>
+
+<!--#include virtual="includes/license.html" -->
+
+<h2 id="Parameters">Parameters</h2>
+
+<!--#include virtual="includes/databases.html" -->
+
+<h3 id="Directory">Directory</h3>
+<p>Specify backup root directories, which can be local directories or network shares. If you specify multiple directories, then the backup files are striped evenly across the directories. Specify multiple directories by using the comma (,). If no directory is specified, then the SQL Server default backup directory is used.</p>
+
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>NULL</td>
+<td>Back up to the SQL Server default backup directory. This is the default.</td>
+</tr>
+<tr>
+<td>C:\Backup</td>
+<td>Back up to the directory C:\Backup.</td>
+</tr>
+<tr>
+<td>C:\Backup, D:\Backup</td>
+<td>Back up to the directories C:\Backup and D:\Backup.</td>
+</tr>
+<tr>
+<td>\\Server1\Backup</td>
+<td>Back up to the network share \\Server1\Backup.</td>
+</tr>
+<tr>
+<td>\\Server1\Backup, \\Server2\Backup</td>
+<td>Back up to the network shares \\Server1\Backup and \\Server2\Backup.</td>
+</tr>
+<tr>
+<td>NUL</td>
+<td>Back up to NUL.</td>
+</tr>
+</table>
+<p>DatabaseBackup creates a directory structure with server name, instance name, database name, and backup type under the backup root directory. If the database is part of an availability group, then cluster name and availability group name are used instead of server name and instance name.</p>
+
+<h3 id="BackupType">BackupType</h3>
+<p>Specify the type of backup: full, differential, or transaction log.</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>FULL</td>
+<td>Full backup</td>
+</tr>
+<tr>
+<td>DIFF</td>
+<td>Differential backup</td>
+</tr>
+<tr>
+<td>LOG</td>
+<td>Transaction log backup</td>
+</tr>
+</table>
+<p>DatabaseBackup uses the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/backup-transact-sql">BACKUP</a> command: BACKUP DATABASE for the full backup, BACKUP DATABASE WITH DIFFERENTIAL for the differential backup, and BACKUP LOG for the transaction log backup.</p>
+
+<h3 id="Verify">Verify</h3>
+<p>Verify the backup.</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>Y</td>
+<td>Verify the backup.</td>
+</tr>
+<tr>
+<td>N</td>
+<td>Do not verify the backup. This is the default.</td>
+</tr>
+</table>
+<p>The Verify option in DatabaseBackup uses the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/restore-statements-verifyonly-transact-sql">RESTORE VERIFYONLY</a> command.</p>
+
+<h3 id="CleanupTime">CleanupTime</h3>
+<p>Specify the time, in hours, after which the backup files are deleted. If no time is specified, then no backup files are deleted.</p>
+
+<p>By default, backup files are deleted after each database is backed up and verified. Backup files are deleted only if the backup and verification of the database were successful.</p>
+
+<p>DatabaseBackup has a check to verify that transaction log backups that are newer than the most recent full or differential backup are not deleted. This is to guarantee that you can always perform a point-in-time restore.</p>
+
+<p>DatabaseBackup uses the extended stored procedure xp_delete_file to delete backup files. xp_delete_file deletes files based on a directory, a file extension, and a modified date. Therefore if you are using date or time tokens (e.g. {Year}, {Month}, and {Day}) in the parameters @DirectoryStructure or @AvailabilityGroupDirectoryStructure, then old backup files may be in different directories, and may not be deleted.</p>
+
+<p>Cleanup is not supported when backing up to URL.</p>
+
+<h3 id="CleanupMode">CleanupMode</h3>
+<p>Specify whether old backup files should be deleted before or after the backup has been performed.</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>BEFORE_BACKUP</td>
+<td>Delete old backup files before the backup has been performed.</td>
+</tr>
+<tr>
+<td>AFTER_BACKUP</td>
+<td>Delete old backup files after the backup and verification have been performed. If the backup or verify fails, then no backup files are deleted. This is the default.</td>
+</tr>
+</table>
+
+<h3 id="Compress">Compress</h3>
+<p>Compress the backup. If no value is specified, then the backup compression default in sys.configurations is used.</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>NULL</td>
+<td>Use the backup compression default in sys.configurations. This is the default.</td>
+</tr>
+<tr>
+<td>Y</td>
+<td>Compress the backup.</td>
+</tr>
+<tr>
+<td>N</td>
+<td>Do not compress the backup.</td>
+</tr>
+</table>
+<p>The Compress option in DatabaseBackup uses the COMPRESSION and NO_COMPRESSION options in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/backup-transact-sql">BACKUP</a> command.</p>
+
+<h3 id="CompressionAlgorithm">CompressionAlgorithm</h3>
+<p>Specify the backup compression algorithm.</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>NULL</td>
+<td>Use the backup compression algorithm in sys.configurations. This is the default.</td>
+</tr>
+<tr>
+<td>MS_XPRESS</td>
+<td>SQL Server backup compression</td>
+</tr>
+<tr>
+<td>QAT_DEFLATE</td>
+<td>Intel QuickAssist Technology (QAT) backup compression</td>
+</tr>
+<tr>
+<td>ZSTD</td>
+<td>Zstandard backup compression</td>
+</tr>
+</table>
+<p>The CompressionAlgorithm option in DatabaseBackup uses the COMPRESSION ... ALGORITHM option in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/backup-transact-sql">BACKUP</a> command.</p>
+
+<h3 id="CompressionLevel">CompressionLevel</h3>
+<p>Specify the backup compression level.</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>LOW</td>
+<td>Low</td>
+</tr>
+<tr>
+<td>MEDIUM</td>
+<td>Medium</td>
+</tr>
+<tr>
+<td>HIGH</td>
+<td>High</td>
+</tr>
+</table>
+<p>The CompressionLevel option in DatabaseBackup uses the COMPRESSION ... LEVEL option in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/backup-transact-sql">BACKUP</a> command.</p>
+
+<h3 id="CopyOnly">CopyOnly</h3>
+<p>Perform a copy-only backup.</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>Y</td>
+<td>Perform a copy-only backup.</td>
+</tr>
+<tr>
+<td>N</td>
+<td>Perform a normal backup. This is the default.</td>
+</tr>
+</table>
+<p>The CopyOnly option in DatabaseBackup uses the COPY_ONLY option in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/backup-transact-sql">BACKUP</a> command.</p>
+
+<h3 id="ChangeBackupType">ChangeBackupType</h3>
+<p>Change the backup type if a differential or transaction-log backup cannot be performed.</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>Y</td>
+<td>Change the backup type if a backup cannot be performed.</td>
+</tr>
+<tr>
+<td>N</td>
+<td>Skip the backup if a backup cannot be performed. This is the default.</td>
+</tr>
+</table>
+
+<p>DatabaseBackup checks differential_base_lsn in <a href="https://learn.microsoft.com/en-us/sql/relational-databases/system-catalog-views/sys-master-files-transact-sql">sys.master_files</a> to determine whether a differential backup can be performed. If a differential backup is not possible, then the database is skipped by default. Alternatively, you can set ChangeBackupType to Y to have a full backup performed instead.</p>
+
+<p>DatabaseBackup checks last_log_backup_lsn in <a href="https://learn.microsoft.com/en-us/sql/relational-databases/system-catalog-views/sys-database-recovery-status-transact-sql">sys.database_recovery_status</a> to determine whether a transaction log backup in full or bulk-logged recovery model can be performed. If a transaction log backup is not possible, then the database is skipped by default. Alternatively, you can set ChangeBackupType to Y to have a differential or full backup performed instead.</p>
+
+<h3 id="BackupSoftware">BackupSoftware</h3>
+<p>Specify third-party backup software; otherwise, SQL Server native backup is performed.</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>NULL</td>
+<td>SQL Server native backup (the default)</td>
+</tr>
+<tr>
+<td>DATA_DOMAIN_BOOST</td>
+<td><a href="https://www.dell.com/en-us/shop/storage-servers-and-networking-for-business/sf/powerprotect-data-domain">Dell EMC Data Domain Boost</a></td>
+</tr>
+<tr>
+<td>LITESPEED</td>
+<td><a href="https://www.quest.com/products/litespeed-for-sql-server">Quest LiteSpeed for SQL Server</a></td>
+</tr>
+<tr>
+<td>SQLBACKUP</td>
+<td><a href="https://www.red-gate.com/products/sql-backup/">Red Gate SQL Backup Pro</a></td>
+</tr>
+<tr>
+<td>SQLSAFE</td>
+<td><a href="https://www.idera.com/products/sql-safe-backup/">Idera SQL Safe Backup</a></td>
+</tr>
+</table>
+
+<h3 id="Checksum">Checksum</h3>
+<p>Enable backup checksums.</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>NULL</td>
+<td>Use the checksum default in sys.configurations. This is the default.</td>
+</tr>
+<tr>
+<td>Y</td>
+<td>Enable backup checksums.</td>
+</tr>
+<tr>
+<td>N</td>
+<td>Do not enable backup checksums.</td>
+</tr>
+</table>
+<p>The Checksum option in DatabaseBackup uses the CHECKSUM option in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/backup-transact-sql">BACKUP</a> command.</p>
+
+<h3 id="BlockSize">BlockSize</h3>
+<p>Specify the physical blocksize in bytes.</p>
+<p>The BlockSize option in DatabaseBackup uses the BLOCKSIZE option in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/backup-transact-sql">BACKUP</a> command.</p>
+
+<h3 id="BufferCount">BufferCount</h3>
+<p>Specify the number of I/O buffers to be used for the backup operation.</p>
+<p>The BufferCount option in DatabaseBackup uses the BUFFERCOUNT option in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/backup-transact-sql">BACKUP</a> command.</p>
+
+<h3 id="MaxTransferSize">MaxTransferSize</h3>
+<p>Specify the largest unit of transfer, in bytes, to be used between SQL Server and the backup media.</p>
+<p>The MaxTransferSize option in DatabaseBackup uses the MAXTRANSFERSIZE option in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/backup-transact-sql">BACKUP</a> command.</p>
+
+<h3 id="NumberOfFiles">NumberOfFiles</h3>
+<p>Specify the number of backup files. The default is the number of backup directories and the maximum is 64 files.</p>
+
+<h3 id="MinBackupSizeForMultipleFiles">MinBackupSizeForMultipleFiles</h3>
+<p>Specify a minimum backup size in MB for when DatabaseBackup should back up to multiple files.</p>
+
+<h3 id="MaxFileSize">MaxFileSize</h3>
+<p>Specify a maximum backup file size in MB. DatabaseBackup will dynamically calculate the number of backup files.</p>
+
+<h3 id="CompressionLevelNumeric">CompressionLevelNumeric</h3>
+<p>Set the LiteSpeed, Red Gate SQL Backup Pro, or Idera SQL Safe Backup compression level.</p>
+
+<p>In LiteSpeed, the compression levels 0 to 8 are supported. In Red Gate SQL Backup Pro, levels 0 to 4 are supported, and in Idera SQL Safe Backup, levels 1 to 4 are supported.</p>
+
+<h3 id="Description">Description</h3>
+<p>Enter a description for the backup.</p>
+<p>The Description option in DatabaseBackup uses the DESCRIPTION option in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/backup-transact-sql">BACKUP</a> command.</p>
+
+<h3 id="BackupSetName">BackupSetName</h3>
+<p>Enter a name for the backup set.</p>
+<p>The BackupSetName option in DatabaseBackup uses the NAME option in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/backup-transact-sql">BACKUP</a> command.</p>
+
+<h3 id="Threads">Threads</h3>
+<p>Specify the LiteSpeed, Red Gate SQL Backup Pro, or Idera SQL Safe Backup number of threads. The maximum number of threads is 32.</p>
+
+<h3 id="Throttle">Throttle</h3>
+<p>Specify the LiteSpeed maximum CPU usage, as a percentage.</p>
+
+<h3 id="Encrypt">Encrypt</h3>
+<p>Encrypt the backup.</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>Y</td>
+<td>Encrypt the backup.</td>
+</tr>
+<tr>
+<td>N</td>
+<td>Do not encrypt the backup. This is the default.</td>
+</tr>
+</table>
+
+<p>The Encrypt option in DatabaseBackup uses the ENCRYPTION option in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/backup-transact-sql">BACKUP</a> command.</p>
+
+<h3 id="EncryptionAlgorithm">EncryptionAlgorithm</h3>
+<p>Specify the type of encryption.</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>NULL</td>
+<td>No encryption (the default)</td>
+</tr>
+<tr>
+<td>RC2_40</td>
+<td>RC2 40-bit encryption (LiteSpeed)</td>
+</tr>
+<tr>
+<td>RC2_56</td>
+<td>RC2 56-bit encryption (LiteSpeed)</td>
+</tr>
+<tr>
+<td>RC2_112</td>
+<td>RC2 112-bit encryption (LiteSpeed)</td>
+</tr>
+<tr>
+<td>RC2_128</td>
+<td>RC2 128-bit encryption (LiteSpeed)</td>
+</tr>
+<tr>
+<td>TRIPLE_DES_3KEY</td>
+<td>Triple DES encryption (SQL Server native encryption or LiteSpeed)</td>
+</tr>
+<tr>
+<td>RC4_128</td>
+<td>RC4 128-bit encryption (LiteSpeed)</td>
+</tr>
+<tr>
+<td>AES_128</td>
+<td>AES 128-bit encryption (SQL Server native encryption, LiteSpeed, Red Gate SQL Backup Pro, or Idera SQL Safe Backup)</td>
+</tr>
+<tr>
+<td>AES_192</td>
+<td>AES 192-bit encryption (SQL Server native encryption or LiteSpeed)</td>
+</tr>
+<tr>
+<td>AES_256</td>
+<td>AES 256-bit encryption (SQL Server native encryption, LiteSpeed, Red Gate SQL Backup Pro, or Idera SQL Safe Backup)</td>
+</tr>
+</table>
+
+<p>The EncryptionAlgorithm option in DatabaseBackup uses the ENCRYPTION and ALGORITHM options in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/backup-transact-sql">BACKUP</a> command.</p>
+
+<h3 id="ServerCertificate">ServerCertificate</h3>
+<p>Server certificate that is used to encrypt the backup.</p>
+<p>The ServerCertificate option in DatabaseBackup uses the ENCRYPTION and SERVER CERTIFICATE options in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/backup-transact-sql">BACKUP</a> command.</p>
+
+<h3 id="ServerAsymmetricKey">ServerAsymmetricKey</h3>
+<p>Asymmetric key that is used to encrypt the backup.</p>
+<p>The ServerAsymmetricKey option in DatabaseBackup uses the ENCRYPTION and SERVER ASYMMETRIC KEY options in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/backup-transact-sql">BACKUP</a> command.</p>
+
+<h3 id="EncryptionKey">EncryptionKey</h3>
+<p>Key that is used to encrypt the backup. This is used with LiteSpeed, Red Gate SQL Backup Pro, and Idera SQL Safe Backup.
+</p>
+
+<h3 id="ReadWriteFileGroups">ReadWriteFileGroups</h3>
+<p>Perform a backup of the primary filegroup and any read/write filegroups.</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>Y</td>
+<td>Perform a backup of the primary filegroup and any read/write filegroups.</td>
+</tr>
+<tr>
+<td>N</td>
+<td>Perform a normal backup. This is the default.</td>
+</tr>
+</table>
+<p>The ReadWriteFileGroups option in DatabaseBackup uses the READ_WRITE_FILEGROUPS option in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/backup-transact-sql">BACKUP</a> command.</p>
+
+<h3 id="OverrideBackupPreference">OverrideBackupPreference</h3>
+<p>Override the backup preference for availability groups. On SQL Server 2025 and later, this option applies to all types of backup except copy-only transaction log backups. On earlier versions, it only applies to copy-only full backups and regular transaction log backups.</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>Y</td>
+<td>Override the backup preference for availability groups.</td>
+</tr>
+<tr>
+<td>N</td>
+<td>Do not override the backup preference for availability groups. This is the default.</td>
+</tr>
+</table>
+
+<h3 id="NoRecovery">NoRecovery</h3>
+<p>Perform a backup of the tail of the log and leave the database in the RESTORING state.</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>Y</td>
+<td>Perform a backup of the tail of the log.</td>
+</tr>
+<tr>
+<td>N</td>
+<td>Perform a normal backup. This is the default.</td>
+</tr>
+</table>
+<p>The NoRecovery option in DatabaseBackup uses the NORECOVERY option in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/backup-transact-sql">BACKUP</a> command.</p>
+
+<h3 id="URL">URL</h3>
+<p>Specify the URL for backup to Azure Blob Storage.</p>
+<p>The URL option in DatabaseBackup uses the URL option in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/backup-transact-sql">BACKUP</a> command.</p>
+
+<h3 id="Credential">Credential</h3>
+<p>Specify a CREDENTIAL for backup to Azure Blob Storage.</p>
+
+<p>The Credential option in DatabaseBackup uses the CREDENTIAL option in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/backup-transact-sql">BACKUP</a> command.</p>
+
+<h3 id="MirrorDirectory">MirrorDirectory</h3>
+<p>Specify one or more directories to perform a mirrored backup.</p>
+
+<p>The MirrorDirectory option in DatabaseBackup uses the MIRROR TO option in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/backup-transact-sql">BACKUP</a> command.</p>
+
+<h3 id="MirrorCleanupTime">MirrorCleanupTime</h3>
+<p>Specify the time, in hours, after which the backup files are deleted in the mirror directories. If no time is specified, then no backup files are deleted.</p>
+
+<p>By default, backup files are deleted after each database is backed up and verified. Backup files are deleted only if the backup and verification of the database were successful.</p>
+
+<p>DatabaseBackup has a check to verify that transaction log backups that are newer than the most recent full or differential backup are not deleted. This is to guarantee that you can always perform a point-in-time restore.</p>
+
+<p>DatabaseBackup uses the extended stored procedure xp_delete_file to delete backup files. xp_delete_file deletes files based on a directory, a file extension, and a modified date. Therefore if you are using date or time tokens (e.g. {Year}, {Month}, and {Day}) in the parameters @DirectoryStructure or @AvailabilityGroupDirectoryStructure, then old backup files may be in different directories, and may not be deleted.</p>
+
+<p>Cleanup is not supported when backing up to URL.</p>
+
+<h3 id="MirrorCleanupMode">MirrorCleanupMode</h3>
+<p>Specify whether old backup files in the mirror directory should be deleted before or after the backup has been performed.</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>BEFORE_BACKUP</td>
+<td>Delete old backup files before the backup has been performed.</td>
+</tr>
+<tr>
+<td>AFTER_BACKUP</td>
+<td>Delete old backup files after the backup has been performed. This is the default.</td>
+</tr>
+</table>
+
+<h3 id="MirrorURL">MirrorURL</h3>
+<p>Specify the URL for a mirrored backup to Azure Blob Storage.</p>
+<p>The MirrorURL option in DatabaseBackup uses the MIRROR TO URL option in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/backup-transact-sql">BACKUP</a> command.</p>
+
+<!--#include virtual="includes/availability-groups.html" -->
+
+<!--#include virtual="includes/updateability.html" -->
+
+<h3 id="AdaptiveCompression">AdaptiveCompression</h3>
+<p>Automatically select the optimal compression level based on CPU usage or disk I/O. This option is only available for LiteSpeed.</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>SIZE</td>
+<td>Optimize the backup compression for size.</td>
+</tr>
+<tr>
+<td>SPEED</td>
+<td>Optimize the backup compression for speed.</td>
+</tr>
+</table>
+
+<h3 id="MinModificationLevel">MinModificationLevel</h3>
+<p>Specify a percentage for when a differential backup will be changed to a full backup. This option can only be used together with @ChangeBackupType = 'Y'.</p>
+<p>DatabaseBackup checks allocated_extent_page_count and modified_extent_page_count in <a href="https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-objects/sys-dm-db-file-space-usage-transact-sql">sys.dm_db_file_space_usage</a> to calculate how much of a database has been modified.</p>
+
+<h3 id="MinDatabaseSizeForDifferentialBackup">MinDatabaseSizeForDifferentialBackup</h3>
+<p>Specify the minimum database size for when a differential backup will be performed. If this parameter is used with @ChangeBackupType = 'Y', the backup type will be changed to a full backup for databases smaller than this size.</p>
+<p>DatabaseBackup checks allocated_extent_page_count in <a href="https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-objects/sys-dm-db-file-space-usage-transact-sql">sys.dm_db_file_space_usage</a> to get the size of the database.</p>
+
+<h3 id="MinLogSizeSinceLastLogBackup">MinLogSizeSinceLastLogBackup</h3>
+<p>Specify a minimum size (MB) for the amount of log that has been generated since the last log backup. This option can only be used together with @MinTimeSinceLastLogBackup.</p>
+<p>DatabaseBackup checks log_since_last_log_backup_mb in <a href="https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-objects/sys-dm-db-log-stats-transact-sql">sys.dm_db_log_stats</a> to determine how much log has been generated since the last log backup.</p>
+<p>If the database is participating in an availability group as a secondary replica, the log will be backed up, regardless of this parameter.</p>
+
+<h3 id="MinTimeSinceLastLogBackup">MinTimeSinceLastLogBackup</h3>
+<p>Specify a minimum time, in seconds, since the last log backup. This option can only be used together with @MinLogSizeSinceLastLogBackup.</p>
+<p>DatabaseBackup checks log_backup_time in <a href="https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-objects/sys-dm-db-log-stats-transact-sql">sys.dm_db_log_stats</a> to determine when the transaction log was last backed up.</p>
+<p>If the database is participating in an availability group as a secondary replica, the log will be backed up, regardless of this parameter.</p>
+
+<h3 id="DataDomainBoostHost">DataDomainBoostHost</h3>
+<p>Specify the name of the Data Domain server.</p>
+
+<h3 id="DataDomainBoostUser">DataDomainBoostUser</h3>
+<p>Specify the name of the Data Domain user.</p>
+
+<h3 id="DataDomainBoostDevicePath">DataDomainBoostDevicePath</h3>
+<p>Specify the name and the path of the Data Domain storage unit.</p>
+
+<h3 id="DataDomainBoostLockboxPath">DataDomainBoostLockboxPath</h3>
+<p>Specify the folder that contains the Data Domain lockbox file.</p>
+
+<h3 id="DataDomainBoostNoOutputTable">DataDomainBoostNoOutputTable</h3>
+<p>Specify whether the output table from emc_run_backup is returned.</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>Y</td>
+<td>The output table from emc_run_backup is not returned.</td>
+</tr>
+<tr>
+<td>N</td>
+<td>The output table from emc_run_backup is returned. This is the default.</td>
+</tr>
+</table>
+
+<h3 id="DirectoryStructure">DirectoryStructure</h3>
+<p>Specify the backup sub-directory structure for databases that are not in an availability group.</p>
+<p>You can use the following tokens:</p>
+
+<table>
+<tr>
+<th scope="col">Token</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>ServerName</td>
+<td>Server name</td>
+</tr>
+<tr>
+<td>InstanceName</td>
+<td>Instance name</td>
+</tr>
+<tr>
+<td>ServiceName</td>
+<td>Service name</td>
+</tr>
+<tr>
+<td>DatabaseName</td>
+<td>Database name</td>
+</tr>
+<tr>
+<td>BackupType</td>
+<td>Backup type</td>
+</tr>
+<tr>
+<td>Partial</td>
+<td>PARTIAL for partial backups</td>
+</tr>
+<tr>
+<td>CopyOnly</td>
+<td>COPY_ONLY for copy-only backups</td>
+</tr>
+<tr>
+<td>Description</td>
+<td>Backup description</td>
+</tr>
+<tr>
+<td>BackupSetName</td>
+<td>Backup set name</td>
+</tr>
+<tr>
+<td>Year</td>
+<td>Year</td>
+</tr>
+<tr>
+<td>Month</td>
+<td>Month</td>
+</tr>
+<tr>
+<td>Day</td>
+<td>Day</td>
+</tr>
+<tr>
+<td>Week</td>
+<td>Week</td>
+</tr>
+<tr>
+<td>Weekday</td>
+<td>Weekday</td>
+</tr>
+<tr>
+<td>Hour</td>
+<td>Hour</td>
+</tr>
+<tr>
+<td>Minute</td>
+<td>Minute</td>
+</tr>
+<tr>
+<td>Second</td>
+<td>Second</td>
+</tr>
+<tr>
+<td>Millisecond</td>
+<td>Millisecond</td>
+</tr>
+<tr>
+<td>Microsecond</td>
+<td>Microsecond</td>
+</tr>
+<tr>
+<td>MajorVersion</td>
+<td>Major version</td>
+</tr>
+<tr>
+<td>MinorVersion</td>
+<td>Minor version</td>
+</tr>
+<tr>
+<td>DirectorySeparator</td>
+<td>The directory separator</td>
+</tr>
+</table>
+
+<p>Default directory structure: {ServerName}${InstanceName}{DirectorySeparator}{DatabaseName}{DirectorySeparator}{BackupType}_{Partial}_{CopyOnly}</p>
+
+<p>Tokens that do not apply will be removed. For example, the token {CopyOnly} (and the associated _) will be removed if it is not a copy-only backup.</p>
+
+<p>If the parameter is set to NULL, no sub-directories will be created.</p>
+
+<h3 id="AvailabilityGroupDirectoryStructure">AvailabilityGroupDirectoryStructure</h3>
+<p>Specify the backup sub-directory structure for databases that are in an availability group.</p>
+<p>You can use the following tokens:</p>
+
+<table>
+<tr>
+<th scope="col">Token</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>ServerName</td>
+<td>Server name</td>
+</tr>
+<tr>
+<td>InstanceName</td>
+<td>Instance name</td>
+</tr>
+<tr>
+<td>ServiceName</td>
+<td>Service name</td>
+</tr>
+<tr>
+<td>ClusterName</td>
+<td>Cluster name</td>
+</tr>
+<tr>
+<td>AvailabilityGroupName</td>
+<td>Availability group name</td>
+</tr>
+<tr>
+<td>DatabaseName</td>
+<td>Database name</td>
+</tr>
+<tr>
+<td>BackupType</td>
+<td>Backup type</td>
+</tr>
+<tr>
+<td>Partial</td>
+<td>PARTIAL for partial backups</td>
+</tr>
+<tr>
+<td>CopyOnly</td>
+<td>COPY_ONLY for copy-only backups</td>
+</tr>
+<tr>
+<td>Description</td>
+<td>Backup description</td>
+</tr>
+<tr>
+<td>BackupSetName</td>
+<td>Backup set name</td>
+</tr>
+<tr>
+<td>Year</td>
+<td>Year</td>
+</tr>
+<tr>
+<td>Month</td>
+<td>Month</td>
+</tr>
+<tr>
+<td>Day</td>
+<td>Day</td>
+</tr>
+<tr>
+<td>Week</td>
+<td>Week</td>
+</tr>
+<tr>
+<td>Weekday</td>
+<td>Weekday</td>
+</tr>
+<tr>
+<td>Hour</td>
+<td>Hour</td>
+</tr>
+<tr>
+<td>Minute</td>
+<td>Minute</td>
+</tr>
+<tr>
+<td>Second</td>
+<td>Second</td>
+</tr>
+<tr>
+<td>Millisecond</td>
+<td>Millisecond</td>
+</tr>
+<tr>
+<td>Microsecond</td>
+<td>Microsecond</td>
+</tr>
+<tr>
+<td>MajorVersion</td>
+<td>Major version</td>
+</tr>
+<tr>
+<td>MinorVersion</td>
+<td>Minor version</td>
+</tr>
+<tr>
+<td>DirectorySeparator</td>
+<td>The directory separator</td>
+</tr>
+</table>
+
+<p>Default directory structure: {ClusterName}${AvailabilityGroupName}{DirectorySeparator}{DatabaseName}{DirectorySeparator}{BackupType}_{Partial}_{CopyOnly}</p>
+
+<p>Tokens that do not apply will be removed. For example, the token {CopyOnly} (and the associated _) will be removed if it is not a copy-only backup.</p>
+
+<p>If the parameter is set to NULL, no sub-directories will be created.</p>
+
+<h3 id="DirectoryStructureCase">DirectoryStructureCase</h3>
+<p>Specify the case of the directory structure.</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>NULL</td>
+<td>Original case</td>
+</tr>
+<tr>
+<td>LOWER</td>
+<td>Lower case</td>
+</tr>
+<tr>
+<td>UPPER</td>
+<td>Upper case</td>
+</tr>
+</table>
+
+<h3 id="FileName">FileName</h3>
+<p>Specify the file name for databases that are not in an availability group.</p>
+<p>You can use the following tokens:</p>
+
+<table>
+<tr>
+<th scope="col">Token</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>ServerName</td>
+<td>Server name</td>
+</tr>
+<tr>
+<td>InstanceName</td>
+<td>Instance name</td>
+</tr>
+<tr>
+<td>ServiceName</td>
+<td>Service name</td>
+</tr>
+<tr>
+<td>DatabaseName</td>
+<td>Database name</td>
+</tr>
+<tr>
+<td>BackupType</td>
+<td>Backup type</td>
+</tr>
+<tr>
+<td>Partial</td>
+<td>PARTIAL for partial backups</td>
+</tr>
+<tr>
+<td>CopyOnly</td>
+<td>COPY_ONLY for copy-only backups</td>
+</tr>
+<tr>
+<td>Description</td>
+<td>Backup description</td>
+</tr>
+<tr>
+<td>BackupSetName</td>
+<td>Backup set name</td>
+</tr>
+<tr>
+<td>Year</td>
+<td>Year</td>
+</tr>
+<tr>
+<td>Month</td>
+<td>Month</td>
+</tr>
+<tr>
+<td>Day</td>
+<td>Day</td>
+</tr>
+<tr>
+<td>Week</td>
+<td>Week</td>
+</tr>
+<tr>
+<td>Weekday</td>
+<td>Weekday</td>
+</tr>
+<tr>
+<td>Hour</td>
+<td>Hour</td>
+</tr>
+<tr>
+<td>Minute</td>
+<td>Minute</td>
+</tr>
+<tr>
+<td>Second</td>
+<td>Second</td>
+</tr>
+<tr>
+<td>Millisecond</td>
+<td>Millisecond</td>
+</tr>
+<tr>
+<td>Microsecond</td>
+<td>Microsecond</td>
+</tr>
+<tr>
+<td>FileNumber</td>
+<td>The file number when you are backing up to multiple files</td>
+</tr>
+<tr>
+<td>NumberOfFiles</td>
+<td>The number of files when you are backing up to multiple files</td>
+</tr>
+<tr>
+<td>FileExtension</td>
+<td>The file extension</td>
+</tr>
+<tr>
+<td>MajorVersion</td>
+<td>Major version</td>
+</tr>
+<tr>
+<td>MinorVersion</td>
+<td>Minor version</td>
+</tr>
+</table>
+
+<p>Default file name: {ServerName}${InstanceName}_{DatabaseName}_{BackupType}_{Partial}_{CopyOnly}_{Year}{Month}{Day}_{Hour}{Minute}{Second}_{FileNumber}.{FileExtension}</p>
+
+<p>Tokens that do not apply will be removed. For example, the token {CopyOnly} (and the associated _) will be removed if it is not a copy-only backup.</p>
+
+<h3 id="AvailabilityGroupFileName">AvailabilityGroupFileName</h3>
+<p>Specify the file name for databases that are in an availability group.</p>
+<p>You can use the following tokens:</p>
+
+<table>
+<tr>
+<th scope="col">Token</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>ServerName</td>
+<td>Server name</td>
+</tr>
+<tr>
+<td>InstanceName</td>
+<td>Instance name</td>
+</tr>
+<tr>
+<td>ServiceName</td>
+<td>Service name</td>
+</tr>
+<tr>
+<td>ClusterName</td>
+<td>Cluster name</td>
+</tr>
+<tr>
+<td>AvailabilityGroupName</td>
+<td>Availability group name</td>
+</tr>
+<tr>
+<td>DatabaseName</td>
+<td>Database name</td>
+</tr>
+<tr>
+<td>BackupType</td>
+<td>Backup type</td>
+</tr>
+<tr>
+<td>Partial</td>
+<td>PARTIAL for partial backups</td>
+</tr>
+<tr>
+<td>CopyOnly</td>
+<td>COPY_ONLY for copy-only backups</td>
+</tr>
+<tr>
+<td>Description</td>
+<td>Backup description</td>
+</tr>
+<tr>
+<td>BackupSetName</td>
+<td>Backup set name</td>
+</tr>
+<tr>
+<td>Year</td>
+<td>Year</td>
+</tr>
+<tr>
+<td>Month</td>
+<td>Month</td>
+</tr>
+<tr>
+<td>Day</td>
+<td>Day</td>
+</tr>
+<tr>
+<td>Week</td>
+<td>Week</td>
+</tr>
+<tr>
+<td>Weekday</td>
+<td>Weekday</td>
+</tr>
+<tr>
+<td>Hour</td>
+<td>Hour</td>
+</tr>
+<tr>
+<td>Minute</td>
+<td>Minute</td>
+</tr>
+<tr>
+<td>Second</td>
+<td>Second</td>
+</tr>
+<tr>
+<td>Millisecond</td>
+<td>Millisecond</td>
+</tr>
+<tr>
+<td>Microsecond</td>
+<td>Microsecond</td>
+</tr>
+<tr>
+<td>FileNumber</td>
+<td>The file number when you are backing up to multiple files</td>
+</tr>
+<tr>
+<td>NumberOfFiles</td>
+<td>The number of files when you are backing up to multiple files</td>
+</tr>
+<tr>
+<td>FileExtension</td>
+<td>The file extension</td>
+</tr>
+<tr>
+<td>MajorVersion</td>
+<td>Major version</td>
+</tr>
+<tr>
+<td>MinorVersion</td>
+<td>Minor version</td>
+</tr>
+</table>
+
+<p>Default file name: {ClusterName}${AvailabilityGroupName}_{DatabaseName}_{BackupType}_{Partial}_{CopyOnly}_{Year}{Month}{Day}_{Hour}{Minute}{Second}_{FileNumber}.{FileExtension}</p>
+
+<p>Tokens that do not apply will be removed. For example, the token {CopyOnly} (and the associated _) will be removed if it is not a copy-only backup.</p>
+
+<h3 id="FileNameCase">FileNameCase</h3>
+<p>Specify the case of the file name.</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>NULL</td>
+<td>Original case</td>
+</tr>
+<tr>
+<td>LOWER</td>
+<td>Lower case</td>
+</tr>
+<tr>
+<td>UPPER</td>
+<td>Upper case</td>
+</tr>
+</table>
+
+<h3 id="TokenTimezone">TokenTimezone</h3>
+<p>Specify the time zone for the tokens in the directory structure and file name.</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>LOCAL</td>
+<td>Local time zone</td>
+</tr>
+<tr>
+<td>UTC</td>
+<td>UTC time zone</td>
+</tr>
+</table>
+
+<h3 id="FileExtensionFull">FileExtensionFull</h3>
+<p>Specify the file extension for full backups.</p>
+<p>By default “bak” is used for SQL Server native backups, “bak” is used for LiteSpeed, “sqb” is used for Red Gate SQL Backup Pro, and “safe” is used for Idera SQL Safe Backup.</p>
+
+<h3 id="FileExtensionDiff">FileExtensionDiff</h3>
+<p>Specify the file extension for differential backups.</p>
+<p>By default “bak” is used for SQL Server native backups, “bak” is used for LiteSpeed, “sqb” is used for Red Gate SQL Backup Pro, and “safe” is used for Idera SQL Safe Backup.</p>
+
+<h3 id="FileExtensionLog">FileExtensionLog</h3>
+<p>Specify the file extension for log backups.</p>
+<p>By default “trn” is used for SQL Server native backups, “trn” is used for LiteSpeed, “sqb” is used for Red Gate SQL Backup Pro, and “safe” is used for Idera SQL Safe Backup.</p>
+
+<h3 id="Init">Init</h3>
+<p>Specify whether the backup file should be overwritten.</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>Y</td>
+<td>Overwrite the backup file.</td>
+</tr>
+<tr>
+<td>N</td>
+<td>Append the backup to the backup file. This is the default.</td>
+</tr>
+</table>
+<p>The Init option in DatabaseBackup uses the INIT option in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/backup-transact-sql">BACKUP</a> command.</p>
+
+<h3 id="Format">Format</h3>
+<p>Specify whether a new media header should be created.</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>Y</td>
+<td>Create a new media header.</td>
+</tr>
+<tr>
+<td>N</td>
+<td>Preserve the existing media header. This is the default.</td>
+</tr>
+</table>
+<p>The Format option in DatabaseBackup uses the FORMAT option in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/backup-transact-sql">BACKUP</a> command.</p>
+
+<h3 id="ObjectLevelRecoveryMap">ObjectLevelRecoveryMap</h3>
+<p>Generate a map file during a backup for Object Level Recovery. This option is only supported in LiteSpeed.</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>Y</td>
+<td>Generate a map file.</td>
+</tr>
+<tr>
+<td>N</td>
+<td>Do not generate a map file. This is the default.</td>
+</tr>
+</table>
+
+<h3 id="ExcludeLogShippedFromLogBackup">ExcludeLogShippedFromLogBackup</h3>
+<p>Exclude databases configured for log shipping from log backups.</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>Y</td>
+<td>Exclude databases configured for log shipping from log backups. This is the default.</td>
+</tr>
+<tr>
+<td>N</td>
+<td>Do not exclude databases configured for log shipping from log backups.</td>
+</tr>
+</table>
+
+<h3 id="ExcludeSeedingFromLogBackup">ExcludeSeedingFromLogBackup</h3>
+<p>Exclude databases from log backups while they are being seeded.</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>Y</td>
+<td>Exclude databases from log backups while they are being seeded.</td>
+</tr>
+<tr>
+<td>N</td>
+<td>Do not exclude databases from log backups while they are being seeded. This is the default.</td>
+</tr>
+</table>
+
+<p>DatabaseBackup checks <a href="https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-objects/sys-dm-hadr-physical-seeding-stats">sys.dm_hadr_physical_seeding_stats</a> to determine whether the database is being seeded.</p>
+
+<h3 id="DirectoryCheck">DirectoryCheck</h3>
+<p>Check if the backup root directory exists.</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>Y</td>
+<td>Check if the backup root directory exists. This is the default.</td>
+</tr>
+<tr>
+<td>N</td>
+<td>Do not check if the backup root directory exists.</td>
+</tr>
+</table>
+
+<h3 id="BackupOptions">BackupOptions</h3>
+<p>Options for backup to AWS S3 storage.</p>
+<p>The BackupOptions option in DatabaseBackup uses the BACKUP_OPTIONS option in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/backup-transact-sql">BACKUP</a> command.</p>
+
+<h3 id="Stats">Stats</h3>
+<p>Display the percentage completion of the backup operation.</p>
+<p>The Stats option in DatabaseBackup uses the STATS option in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/backup-transact-sql">BACKUP</a> command.</p>
+
+<h3 id="ExpireDate">ExpireDate</h3>
+<p>Specify when the backup set for this backup can be overwritten.</p>
+<p>The ExpireDate option in DatabaseBackup uses the EXPIREDATE option in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/backup-transact-sql">BACKUP</a> command.</p>
+
+<h3 id="RetainDays">RetainDays</h3>
+<p>Specify the number of days that must elapse before this backup media set can be overwritten.</p>
+<p>The RetainDays option in DatabaseBackup uses the RETAINDAYS option in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/backup-transact-sql">BACKUP</a> command.</p>
+
+<h3 id="AllowNonCopyOnlyBackupsOnForwarder">AllowNonCopyOnlyBackupsOnForwarder</h3>
+<p>Specify whether non-copy-only backups should be allowed on the distributed availability group forwarder.</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>Y</td>
+<td>Non-copy-only backups are allowed on the distributed availability group forwarder.</td>
+</tr>
+<tr>
+<td>N</td>
+<td>Non-copy-only backups are not allowed on the distributed availability group forwarder. This is the default.</td>
+</tr>
+</table>
+
+<!--#include virtual="includes/cacheavailabilitygroupstate.html" -->
+
+<!--#include virtual="includes/stringdelimiter.html" -->
+
+<h3 id="DatabaseOrder">DatabaseOrder</h3>
+<p>Specify the database order.</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>NULL</td>
+<td>The order in which the databases have been specified. Then ascending by the database name. This is the default.</td>
+</tr>
+<tr>
+<td>DATABASE_NAME_ASC</td>
+<td>Ascending by the database name</td>
+</tr>
+<tr>
+<td>DATABASE_NAME_DESC</td>
+<td>Descending by the database name</td>
+</tr>
+<tr>
+<td>DATABASE_SIZE_ASC</td>
+<td>Ascending by the database size</td>
+</tr>
+<tr>
+<td>DATABASE_SIZE_DESC</td>
+<td>Descending by the database size</td>
+</tr>
+<tr>
+<td>LOG_SIZE_SINCE_LAST_LOG_BACKUP_ASC</td>
+<td>Ascending by log_since_last_log_backup_mb in sys.dm_db_log_stats</td>
+</tr>
+<tr>
+<td>LOG_SIZE_SINCE_LAST_LOG_BACKUP_DESC</td>
+<td>Descending by log_since_last_log_backup_mb in sys.dm_db_log_stats</td>
+</tr>
+</table>
+
+<!--#include virtual="includes/databasesinparallel.html" -->
+
+<!--#include virtual="includes/logtotable.html" -->
+
+<!--#include virtual="includes/execute.html" -->
+
+<h2 id="Examples">Examples</h2>
+
+<h3>A. Back up all user databases, using checksums and compression; verify the backup; and delete old backup files</h3>
+
+<pre class="sql">EXECUTE dbo.DatabaseBackup
+@Databases = 'USER_DATABASES',
+@Directory = 'C:\Backup',
+@BackupType = 'FULL',
+@Verify = 'Y',
+@Compress = 'Y',
+@Checksum = 'Y',
+@CleanupTime = 24</pre>
+
+<h3>B. Back up all user databases to a network share, and verify the backup</h3>
+
+<pre class="sql">EXECUTE dbo.DatabaseBackup
+@Databases = 'USER_DATABASES',
+@Directory = '\\Server1\Backup',
+@BackupType = 'FULL',
+@Verify = 'Y'</pre>
+
+<h3>C. Back up all user databases across four network shares, and verify the backup</h3>
+
+<pre class="sql">EXECUTE dbo.DatabaseBackup
+@Databases = 'USER_DATABASES',
+@Directory = '\\Server1\Backup, \\Server2\Backup, \\Server3\Backup, \\Server4\Backup',
+@BackupType = 'FULL',
+@Verify = 'Y',
+@NumberOfFiles = 4</pre>
+
+<h3>D. Back up all user databases to 64 files, using checksums and compression and setting the buffer count and the maximum transfer size</h3>
+
+<pre class="sql">EXECUTE dbo.DatabaseBackup
+@Databases = 'USER_DATABASES',
+@Directory = 'C:\Backup',
+@BackupType = 'FULL',
+@Compress = 'Y',
+@Checksum = 'Y',
+@BufferCount = 50,
+@MaxTransferSize = 4194304,
+@NumberOfFiles = 64</pre>
+
+<h3>E. Back up all user databases to Azure Blob Storage, using compression</h3>
+
+<pre class="sql">EXECUTE dbo.DatabaseBackup
+@Databases = 'USER_DATABASES',
+@URL = 'https://myaccount.blob.core.windows.net/mycontainer',
+@BackupType = 'FULL',
+@Compress = 'Y',
+@Verify = 'Y'</pre>
+
+<h3>F. Back up all user databases to S3 storage, using compression</h3>
+
+<pre class="sql">EXECUTE dbo.DatabaseBackup
+@Databases = 'USER_DATABASES',
+@URL = 's3://myaccount.s3.us-east-1.amazonaws.com/mybucket',
+@BackupType = 'FULL',
+@Compress = 'Y',
+@Verify = 'Y',
+@MaxTransferSize = 20971520,
+@BackupOptions = '{"s3": {"region":"us-east-1"}}'</pre>
+
+<h3>G. Back up the transaction log of all user databases, using the option to change the backup type if a log backup cannot be performed</h3>
+
+<pre class="sql">EXECUTE dbo.DatabaseBackup
+@Databases = 'USER_DATABASES',
+@Directory = 'C:\Backup',
+@BackupType = 'LOG',
+@ChangeBackupType = 'Y'</pre>
+
+<h3>H. Back up all user databases, using compression, encryption, and a server certificate</h3>
+
+<pre class="sql">EXECUTE dbo.DatabaseBackup
+@Databases = 'USER_DATABASES',
+@Directory = 'C:\Backup',
+@BackupType = 'FULL',
+@Compress = 'Y',
+@Encrypt = 'Y',
+@EncryptionAlgorithm = 'AES_256',
+@ServerCertificate = 'MyCertificate'</pre>
+
+<h3>I. Back up all user databases, using compression, encryption, and LiteSpeed, and limiting the CPU usage to 10 percent</h3>
+
+<pre class="sql">EXECUTE dbo.DatabaseBackup
+@Databases = 'USER_DATABASES',
+@Directory = 'C:\Backup',
+@BackupType = 'FULL',
+@BackupSoftware = 'LITESPEED',
+@Compress = 'Y',
+@Encrypt = 'Y',
+@EncryptionAlgorithm = 'AES_256',
+@EncryptionKey = 'MyPassword',
+@Throttle = 10</pre>
+
+<h3>J. Back up all user databases, using compression, encryption, and Red Gate SQL Backup Pro</h3>
+
+<pre class="sql">EXECUTE dbo.DatabaseBackup
+@Databases = 'USER_DATABASES',
+@Directory = 'C:\Backup',
+@BackupType = 'FULL',
+@BackupSoftware = 'SQLBACKUP',
+@Compress = 'Y',
+@Encrypt = 'Y',
+@EncryptionAlgorithm = 'AES_256',
+@EncryptionKey = 'MyPassword'</pre>
+
+<h3>K. Back up all user databases, using compression, encryption, and Idera SQL Safe Backup</h3>
+
+<pre class="sql">EXECUTE dbo.DatabaseBackup
+@Databases = 'USER_DATABASES',
+@Directory = 'C:\Backup',
+@BackupType = 'FULL',
+@BackupSoftware = 'SQLSAFE',
+@Compress = 'Y',
+@Encrypt = 'Y',
+@EncryptionAlgorithm = 'AES_256',
+@EncryptionKey = '8tPyzp4i1uF/ydAN1DqevdXDeVoryWRL'</pre>
+
+<h3>L. Back up all user databases, using mirrored backups</h3>
+
+<pre class="sql">EXECUTE dbo.DatabaseBackup
+@Databases = 'USER_DATABASES',
+@Directory = 'C:\Backup',
+@MirrorDirectory = 'D:\Backup',
+@BackupType = 'FULL',
+@Compress = 'Y',
+@Verify = 'Y',
+@CleanupTime = 24,
+@MirrorCleanupTime = 48</pre>
+
+<h3>M. Back up all user databases, using Data Domain Boost</h3>
+
+<pre class="sql">EXECUTE dbo.DatabaseBackup
+@Databases = 'USER_DATABASES',
+@BackupType = 'FULL',
+@Checksum = 'Y',
+@BackupSoftware = 'DATA_DOMAIN_BOOST',
+@DataDomainBoostHost = 'Host',
+@DataDomainBoostUser = 'User',
+@DataDomainBoostDevicePath = '/DevicePath',
+@DataDomainBoostLockboxPath = 'C:\Program Files\DPSAPPS\common\lockbox',
+@DataDomainBoostNoOutputTable = 'Y',
+@CleanupTime = 24</pre>
+
+<h3>N. Back up all user databases, with the default directory structure and file names</h3>
+
+<pre class="sql">EXECUTE dbo.DatabaseBackup
+@Databases = 'USER_DATABASES',
+@Directory = 'C:\Backup',
+@BackupType = 'FULL',
+@DirectoryStructure = '{ServerName}${InstanceName}{DirectorySeparator}{DatabaseName}{DirectorySeparator}{BackupType}_{Partial}_{CopyOnly}',
+@AvailabilityGroupDirectoryStructure = '{ClusterName}${AvailabilityGroupName}{DirectorySeparator}{DatabaseName}{DirectorySeparator}{BackupType}_{Partial}_{CopyOnly}',
+@FileName = '{ServerName}${InstanceName}_{DatabaseName}_{BackupType}_{Partial}_{CopyOnly}_{Year}{Month}{Day}_{Hour}{Minute}{Second}_{FileNumber}.{FileExtension}',
+@AvailabilityGroupFileName = '{ClusterName}${AvailabilityGroupName}_{DatabaseName}_{BackupType}_{Partial}_{CopyOnly}_{Year}{Month}{Day}_{Hour}{Minute}{Second}_{FileNumber}.{FileExtension}'</pre>
+
+<h3>O. Back up all user databases, to a directory structure without the server name, instance name, cluster name, and availability group name</h3>
+
+<pre class="sql">EXECUTE dbo.DatabaseBackup
+@Databases = 'USER_DATABASES',
+@Directory = 'C:\Backup',
+@BackupType = 'FULL',
+@DirectoryStructure = '{DatabaseName}{DirectorySeparator}{BackupType}_{Partial}_{CopyOnly}',
+@AvailabilityGroupDirectoryStructure = '{DatabaseName}{DirectorySeparator}{BackupType}_{Partial}_{CopyOnly}'</pre>
+
+<h3>P. Back up all user databases, without creating any sub-directories</h3>
+
+<pre class="sql">EXECUTE dbo.DatabaseBackup
+@Databases = 'USER_DATABASES',
+@Directory = 'C:\Backup',
+@BackupType = 'FULL',
+@DirectoryStructure = NULL,
+@AvailabilityGroupDirectoryStructure = NULL</pre>
+
+<!--#include virtual="includes/execution.html" -->
+
+</main> <!-- main -->
+
+</div> <!-- content -->
+
+<!--#include virtual="includes/footer.html" -->
+
+</body>
+
+</html>
