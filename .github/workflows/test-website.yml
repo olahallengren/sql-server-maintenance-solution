@@ -4,6 +4,7 @@ name: Test website
 # The web server is Apache, with the .htaccess file from the website folder, so the server-side includes, the headers, the redirects and the error pages work as they do on the live site.
 # The website is built from the website folder and the scripts in the repository, in the same way as the two deploy workflows put them on the live site.
 # The older scripts are on the live site only, so the links to them are not tested.
+# The pages and the style sheet are also checked for valid HTML and CSS, with the checker that validator.w3.org uses.
 # Nothing is uploaded and the live site is not contacted.
 # The workflow is started manually. The branch to test is selected when it is started.
 
@@ -16,6 +17,8 @@ permissions:
 env:
   SITE_ROOT: "/var/www/website"                      # the folder that the web server serves
   SITE_CERTIFICATE: "/etc/apache2/test-website.crt"  # the certificate of the web server, made in this workflow
+  CHECKER_VERSION: "26.12.22"                        # the version of the Nu HTML Checker
+  CHECKER_SHA256: "8698214009140805a6eecaebd0f978489814c7c7def7948fcbfa7fa4913c089b"   # the checksum of vnu.jar in that version
 
 jobs:
   test:
@@ -100,6 +103,23 @@ jobs:
           echo "Apache did not start."
           exit 1
 
+      - name: Install the HTML checker
+        run: |
+          set -euo pipefail
+
+          # The Nu HTML Checker is the checker that validator.w3.org uses. It is a Java program, and Java is already on the runner.
+          # It comes from the npm registry in a fixed version, and the checksum makes sure that it is the same file in every run.
+          # --ignore-scripts stops the package from downloading a Java runtime of its own.
+          npm install --no-save --ignore-scripts --no-audit --no-fund --loglevel=error --prefix "$RUNNER_TEMP/checker" "vnu-jar@$CHECKER_VERSION"
+          CHECKER_JAR="$RUNNER_TEMP/checker/node_modules/vnu-jar/build/dist/vnu.jar"
+          if ! echo "$CHECKER_SHA256  $CHECKER_JAR" | sha256sum --check --quiet; then
+            echo "The checker is not the file that this workflow was tested with."
+            exit 1
+          fi
+          VERSION=$(java -jar "$CHECKER_JAR" --version)
+          echo "Nu HTML Checker $VERSION"
+          echo "CHECKER_JAR=$CHECKER_JAR" >> "$GITHUB_ENV"   # the next step finds the checker here
+
       - name: Test the website
         run: |
           python3 - << 'EOF'
@@ -107,10 +127,13 @@ jobs:
           import datetime
           import hashlib
           import http.client
+          import json
           import os
           import re
           import ssl
+          import subprocess
           import sys
+          import tempfile
           import urllib.parse
           from html.parser import HTMLParser
 
@@ -122,6 +145,7 @@ jobs:
           ONLY_ON_LIVE_SITE = ("/scripts/misc/", "/scripts/sql-server-2005/", "/scripts/sql-server-2008-2016/")
 
           failures = []
+          sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
           def section(title):
               print()
@@ -304,6 +328,58 @@ jobs:
           status, headers, body = get("/")
           expect(status == 200 and page_of("/").anchors == page_of("/index.html").anchors, "/ shows the home page", "returns %d" % status)
           expect(page_of("/index.html").quotes == 1, "The home page shows one quote", "it shows %d" % page_of("/index.html").quotes)
+
+          # ---------------------------------------------------------------------------------------------------
+          section("Valid HTML and CSS")
+          # Every page, as the web server sends it, and every style sheet is checked with the Nu HTML Checker.
+          # An error fails the test. A warning is shown, and does not fail it.
+          # A line number is the line in the page as it is sent, with the includes in place, so the text at that place is shown as well.
+
+          to_check = []
+          for name in html_files:
+              if b"<html" in get("/" + name)[2].lower():
+                  to_check.append("/" + name)
+              else:
+                  print("       /%s is not an HTML document, so it is not checked." % name)
+          for directory, directories, names in sorted(os.walk(ROOT)):
+              for name in sorted(names):
+                  if name.endswith(".css"):
+                      to_check.append("/" + os.path.relpath(os.path.join(directory, name), ROOT).replace(os.sep, "/"))
+
+          folder = tempfile.mkdtemp()
+          for path in to_check:
+              os.makedirs(os.path.dirname(folder + path), exist_ok=True)
+              with open(folder + path, "wb") as file:
+                  file.write(get(urllib.parse.quote(path))[2])
+
+          checker = subprocess.run(["java", "-jar", os.environ["CHECKER_JAR"], "--format", "json", "--stdout", "--exit-zero-always",
+                                    "--asciiquotes", "--also-check-css"] + [folder + path for path in to_check],
+                                   capture_output=True, encoding="utf-8", errors="replace")
+          try:
+              messages = json.loads(checker.stdout)["messages"]
+          except (ValueError, KeyError):
+              messages = None
+              fail("The HTML checker did not run: %s" % " ".join((checker.stderr or checker.stdout).split())[:300])
+
+          if messages is not None:
+              errors = {path: [] for path in to_check}
+              warnings = {path: [] for path in to_check}
+              for message in messages:
+                  path = urllib.parse.unquote(urllib.parse.urlsplit(message.get("url", "")).path)
+                  path = path[len(folder):] if path.startswith(folder) else path
+                  extract = " ".join(message.get("extract", "").split())
+                  text = "line %s: %s%s" % (message.get("lastLine", "?"), message.get("message", ""), " [%s]" % extract[:100] if extract else "")
+                  if message.get("type") == "info" and message.get("subType") == "warning":
+                      warnings.setdefault(path, []).append(text)
+                  elif message.get("type") != "info":
+                      errors.setdefault(path, []).append(text)
+              for path in sorted(errors):
+                  for text in errors[path]:
+                      fail("%s: %s" % (path, text))
+                  if not errors[path]:
+                      ok(path)
+                  for text in warnings.get(path, []):
+                      print("  WARN %s: %s" % (path, text))
 
           # ---------------------------------------------------------------------------------------------------
           section("Links and anchors on the pages")
