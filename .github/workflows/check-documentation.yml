@@ -11,13 +11,6 @@ on:
       - website/**
       - docs/**
       - .github/workflows/check-documentation.yml
-  push:
-    branches:
-      - main                      # confirms that main itself is consistent after a merge
-    paths:
-      - website/**
-      - docs/**
-      - .github/workflows/check-documentation.yml
   workflow_dispatch:              # adds a manual "Run workflow" button, handy for testing
 
 permissions:
