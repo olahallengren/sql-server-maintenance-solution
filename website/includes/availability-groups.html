@@ -1,0 +1,36 @@
+<h3 id="AvailabilityGroups">AvailabilityGroups</h3>
+<p>Select availability groups. The keyword ALL_AVAILABILITY_GROUPS is supported. The hyphen character (-) is used to exclude availability groups, and the percent character (%) is used for wildcard selection. All of these operations can be combined by using the comma (,).</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>ALL_AVAILABILITY_GROUPS</td>
+<td>All availability groups</td>
+</tr>
+<tr>
+<td>AG1</td>
+<td>The availability group AG1</td>
+</tr>
+<tr>
+<td>AG1, AG2</td>
+<td>The availability groups AG1 and AG2</td>
+</tr>
+<tr>
+<td>ALL_AVAILABILITY_GROUPS, -AG1</td>
+<td>All availability groups except AG1</td>
+</tr>
+<tr>
+<td>%AG%</td>
+<td>All availability groups that have “AG” in the name</td>
+</tr>
+<tr>
+<td>%AG%, -AG1</td>
+<td>All availability groups that have “AG” in the name except AG1</td>
+</tr>
+<tr>
+<td>ALL_AVAILABILITY_GROUPS, -%AG%</td>
+<td>All availability groups that do not have “AG” in the name</td>
+</tr>
+</table>
