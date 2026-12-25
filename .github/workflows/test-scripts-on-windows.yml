@@ -1,14 +1,21 @@
 name: Test scripts on Windows
 
 # Installs MaintenanceSolution.sql on SQL Server 2017, 2019, 2022, and 2025 on Windows, each with a case-insensitive and a case-sensitive server collation.
+# The test runs for a pull request to main, when MaintenanceSolution.sql or this workflow file is changed. It does not run again after the merge.
 # Each version is tested with all the editions that are free to use for testing. SQL Server 2025 has two Developer Editions, one for Enterprise and one for Standard.
 # There are no container images for SQL Server on Windows, so the setup media is downloaded from Microsoft and SQL Server is installed on the runner in every job.
 # The latest update of each version is downloaded as well and is installed together with SQL Server. That is the latest cumulative update, with the latest security update for it when there is one.
 # Some runners have a system drive with a sector size that SQL Server cannot use. A job on such a runner is stopped at the start, and can be run again to get another runner.
-# That takes several minutes, so this workflow is started manually and is not a required check.
+# That takes several minutes, so this workflow is not a required check.
 
 on:
-  workflow_dispatch:              # adds a manual "Run workflow" button
+  pull_request:
+    branches:
+      - main
+    paths:                        # only when one of these files is changed
+      - MaintenanceSolution.sql
+      - .github/workflows/test-scripts-on-windows.yml
+  workflow_dispatch:              # adds a manual "Run workflow" button, handy for testing
 
 permissions:
   contents: read         # the workflow only reads the repository
