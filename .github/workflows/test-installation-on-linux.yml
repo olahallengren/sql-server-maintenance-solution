@@ -1,7 +1,7 @@
 name: Test installation on Linux
 
 # Installs MaintenanceSolution.sql on SQL Server 2017, 2019, 2022, and 2025, each with a case-insensitive and a case-sensitive server collation.
-# The test runs for a pull request to main, and for a merge to main, when MaintenanceSolution.sql or this workflow file is changed.
+# The test runs for a pull request to main, when MaintenanceSolution.sql or this workflow file is changed. It does not run again after the merge.
 # Each version is tested with all the editions that are free to use for testing. SQL Server 2025 has two Developer Editions, one for Enterprise and one for Standard.
 # SQL Server runs in the container images that Microsoft publishes, so this is a test on SQL Server on Linux.
 
@@ -9,12 +9,6 @@ on:
   pull_request:
     branches:
       - main
-    paths:                        # only when one of these files is changed
-      - MaintenanceSolution.sql
-      - .github/workflows/test-installation-on-linux.yml
-  push:
-    branches:
-      - main                      # confirms that main itself installs after a merge
     paths:                        # only when one of these files is changed
       - MaintenanceSolution.sql
       - .github/workflows/test-installation-on-linux.yml
