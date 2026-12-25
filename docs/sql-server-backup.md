@@ -297,7 +297,7 @@ The ReadWriteFileGroups option in DatabaseBackup uses the READ_WRITE_FILEGROUPS 
 
 ### OverrideBackupPreference
 
-Override the backup preference for availability groups. This option only applies to copy-only full backups and regular transaction log backups.
+Override the backup preference for availability groups. On SQL Server 2025 and later, this option applies to all types of backup except copy-only transaction log backups. On earlier versions, it only applies to copy-only full backups and regular transaction log backups.
 
 | Value | Description |
 | --- | --- |
