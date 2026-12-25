@@ -6,10 +6,17 @@ name: Test website
 # The older scripts are on the live site only, so the links to them are not tested.
 # The pages and the style sheet are also checked for valid HTML and CSS, with the checker that validator.w3.org uses.
 # Nothing is uploaded and the live site is not contacted.
-# The workflow is started manually. The branch to test is selected when it is started.
+# The test runs for a pull request to main, when the website folder or this workflow file is changed. It does not run again after the merge.
+# It can also be started manually. The branch to test is selected when it is started.
 
 on:
-  workflow_dispatch:              # adds a manual "Run workflow" button
+  pull_request:
+    branches:
+      - main
+    paths:                        # only when one of these files is changed
+      - website/**
+      - .github/workflows/test-website.yml
+  workflow_dispatch:              # adds a manual "Run workflow" button, handy for testing
 
 permissions:
   contents: read         # the workflow only reads the repository
@@ -332,7 +339,7 @@ jobs:
           # ---------------------------------------------------------------------------------------------------
           section("Valid HTML and CSS")
           # Every page, as the web server sends it, and every style sheet is checked with the Nu HTML Checker.
-          # An error fails the test. A warning is shown, and does not fail it.
+          # An error fails the test, and so does a warning.
           # A line number is the line in the page as it is sent, with the includes in place, so the text at that place is shown as well.
 
           to_check = []
@@ -362,24 +369,21 @@ jobs:
               fail("The HTML checker did not run: %s" % " ".join((checker.stderr or checker.stdout).split())[:300])
 
           if messages is not None:
-              errors = {path: [] for path in to_check}
-              warnings = {path: [] for path in to_check}
+              found = {path: [] for path in to_check}
               for message in messages:
+                  warning = message.get("type") == "info" and message.get("subType") == "warning"
+                  if message.get("type") == "info" and not warning:
+                      continue            # a remark from the checker that is not an error and not a warning
                   path = urllib.parse.unquote(urllib.parse.urlsplit(message.get("url", "")).path)
                   path = path[len(folder):] if path.startswith(folder) else path
                   extract = " ".join(message.get("extract", "").split())
-                  text = "line %s: %s%s" % (message.get("lastLine", "?"), message.get("message", ""), " [%s]" % extract[:100] if extract else "")
-                  if message.get("type") == "info" and message.get("subType") == "warning":
-                      warnings.setdefault(path, []).append(text)
-                  elif message.get("type") != "info":
-                      errors.setdefault(path, []).append(text)
-              for path in sorted(errors):
-                  for text in errors[path]:
+                  found.setdefault(path, []).append("line %s: %s%s%s" % (message.get("lastLine", "?"), "warning: " if warning else "",
+                                                                       message.get("message", ""), " [%s]" % extract[:100] if extract else ""))
+              for path in sorted(found):
+                  for text in found[path]:
                       fail("%s: %s" % (path, text))
-                  if not errors[path]:
+                  if not found[path]:
                       ok(path)
-                  for text in warnings.get(path, []):
-                      print("  WARN %s: %s" % (path, text))
 
           # ---------------------------------------------------------------------------------------------------
           section("Links and anchors on the pages")
