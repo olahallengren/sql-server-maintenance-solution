@@ -197,7 +197,21 @@ jobs:
             if (-not $iso) {
               throw 'There is no ISO file in the setup media.'
             }
-            $drive = (Mount-DiskImage -ImagePath $iso.FullName -PassThru | Get-Volume).DriveLetter
+            Mount-DiskImage -ImagePath $iso.FullName | Out-Null
+
+            # The drive letter is not always there at once after the ISO file has been mounted, so it is read until it is there.
+            $drive = $null
+            $deadline = (Get-Date).AddSeconds(60)
+            while ($true) {
+              $drive = (Get-DiskImage -ImagePath $iso.FullName | Get-Volume).DriveLetter
+              if ("$drive" -match '^[A-Z]$') {
+                break
+              }
+              if ((Get-Date) -gt $deadline) {
+                throw 'The ISO file was mounted, but it did not get a drive letter.'
+              }
+              Start-Sleep -Seconds 1
+            }
             $setup = "${drive}:\setup.exe"
           }
           else {
