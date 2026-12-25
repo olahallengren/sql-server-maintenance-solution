@@ -1,3 +1,5 @@
 *.sql linguist-language=TSQL -text
+website/** -text
 .github export-ignore
+website export-ignore
 .gitattributes export-ignore
