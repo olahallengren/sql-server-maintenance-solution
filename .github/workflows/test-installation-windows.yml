@@ -4,6 +4,7 @@ name: Test installation on Windows
 # Each version is tested with all the editions that are free to use for testing. SQL Server 2025 has two Developer Editions, one for Enterprise and one for Standard.
 # There are no container images for SQL Server on Windows, so the setup media is downloaded from Microsoft and SQL Server is installed on the runner in every job.
 # The latest update of each version is downloaded as well and is installed together with SQL Server. That is the latest cumulative update, with the latest security update for it when there is one.
+# Some runners have a disk with a sector size that SQL Server cannot use. A job on such a runner is stopped at the start, and can be run again to get another runner.
 # That takes several minutes, so this workflow is started manually and is not a required check.
 
 on:
@@ -45,6 +46,32 @@ jobs:
       COLLATION: ${{ matrix.collation }}
       EDITION: ${{ matrix.server.edition }}
     steps:
+      - name: Check the disk sector size
+        run: |
+          # SQL Server works on a disk that has a sector size of 512 or 4096 bytes, and does not start on a disk that has a larger sector size.
+          # Some runners have a system disk with a sector size of 8192 bytes. The SQL Server setup fails on them, after several minutes.
+          # This is checked first, so that a job on such a runner stops in a few seconds, before anything is downloaded or installed.
+
+          # The sector sizes of all the drives are shown, so that the runners can be compared.
+          foreach ($name in (Get-PSDrive -PSProvider FileSystem | Where-Object { $_.Free -gt 0 }).Name) {
+            Write-Host "=== Drive ${name}: ==="
+            fsutil fsinfo sectorinfo "${name}:"
+          }
+
+          # SQL Server is installed in Program Files, so that is the drive that is checked. The larger of the two physical sector sizes is the one that counts.
+          $drive = Split-Path -Path $env:ProgramFiles -Qualifier
+          $sizes = @(fsutil fsinfo sectorinfo $drive | Select-String -Pattern 'PhysicalBytesPerSectorFor(Atomicity|Performance)\s*:\s*(\d+)' | ForEach-Object { [int]$_.Matches[0].Groups[2].Value })
+          if ($sizes.Count -eq 0) {
+            Write-Host "::warning::The sector size of the drive $drive could not be read."
+            exit 0
+          }
+
+          $size = ($sizes | Measure-Object -Maximum).Maximum
+          if ($size -gt 4096) {
+            throw "The drive $drive of this runner has a sector size of $size bytes, and SQL Server needs 4096 bytes or less. Run the job again to get another runner."
+          }
+          Write-Host "The drive $drive has a sector size of $size bytes."
+
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
 
@@ -151,16 +178,6 @@ jobs:
           }
 
           Get-ChildItem -Path $updates | Format-Table Name, Length
-
-      - name: Show the disk sector sizes
-        run: |
-          # SQL Server does not start on a disk that has a sector size of more than 4096 bytes, and the runners do not all have the same disks.
-          # The sector sizes are shown in every job, so that a job where the SQL Server setup fails can be compared with a job where it succeeds.
-          foreach ($drive in (Get-PSDrive -PSProvider FileSystem | Where-Object { $_.Free -gt 0 }).Name) {
-            Write-Host "=== Drive ${drive}: ==="
-            fsutil fsinfo sectorinfo "${drive}:"
-          }
-          exit 0
 
       - name: Install SQL Server
         run: |
