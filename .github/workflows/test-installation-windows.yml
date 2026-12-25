@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   install:
-    # The name starts with Windows, so that it is not the same as the name of a required check in test-installation.yml.
+    # The name starts with Windows, and the names of the jobs in test-installation-linux.yml start with Linux, so that the two workflows have different job names.
     name: Windows, SQL Server ${{ matrix.server.version }}, ${{ matrix.server.edition }}, ${{ matrix.collation }}
     runs-on: ${{ matrix.server.os }}
     timeout-minutes: 45           # stops a job that hangs
@@ -300,12 +300,13 @@ jobs:
           local-sqlcmd -Q "IF (SELECT COUNT(*) FROM master.sys.objects WHERE (name = 'CommandLog' AND type = 'U') OR (name IN ('CommandExecute', 'DatabaseBackup', 'DatabaseIntegrityCheck', 'IndexOptimize') AND type = 'P')) <> 5 RAISERROR('One or more of the objects were not created.',16,1)"
 
           # SQL Server Express does not have SQL Server Agent, so no jobs are created there.
+          # SQL Server on Windows has the job syspolicy_purge_history from the start, also on SQL Server Express, so that job is not counted.
           local-sqlcmd -W -Q "SET NOCOUNT ON; SELECT name AS [Job] FROM msdb.dbo.sysjobs ORDER BY name"
           if ($env:EDITION -eq 'Express') {
-            local-sqlcmd -Q "IF EXISTS (SELECT * FROM msdb.dbo.sysjobs) RAISERROR('Jobs were created on SQL Server Express.',16,1)"
+            local-sqlcmd -Q "IF EXISTS (SELECT * FROM msdb.dbo.sysjobs WHERE name <> 'syspolicy_purge_history') RAISERROR('Jobs were created on SQL Server Express.',16,1)"
           }
           else {
-            local-sqlcmd -Q "IF NOT EXISTS (SELECT * FROM msdb.dbo.sysjobs) RAISERROR('No jobs were created.',16,1)"
+            local-sqlcmd -Q "IF NOT EXISTS (SELECT * FROM msdb.dbo.sysjobs WHERE name <> 'syspolicy_purge_history') RAISERROR('No jobs were created.',16,1)"
           }
 
       - name: Show the SQL Server setup log and the SQL Server error log

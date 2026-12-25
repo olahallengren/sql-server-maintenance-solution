@@ -1,4 +1,4 @@
-name: Test installation
+name: Test installation on Linux
 
 # Installs MaintenanceSolution.sql on SQL Server 2017, 2019, 2022, and 2025, each with a case-insensitive and a case-sensitive server collation, for every pull request to main.
 # Each version is tested with all the editions that are free to use for testing. SQL Server 2025 has two Developer Editions, one for Enterprise and one for Standard.
@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   install:
-    name: SQL Server ${{ matrix.server.version }}, ${{ matrix.server.edition }}, ${{ matrix.collation }}
+    name: Linux, SQL Server ${{ matrix.server.version }}, ${{ matrix.server.edition }}, ${{ matrix.collation }}
     runs-on: ubuntu-latest
     timeout-minutes: 15           # stops a job that hangs
     strategy:
@@ -164,3 +164,5 @@ jobs:
       - name: Show the SQL Server error log
         if: failure()             # only when one of the steps above has failed, to help find the reason
         run: docker logs sqlserver || true
+
+successfully downloaded text file (SHA: b33af757fac4de97224577ce692189f094fc44e1)
