@@ -17,24 +17,23 @@ jobs:
   install:
     # The name starts with Windows, and the names of the jobs in test-installation-linux.yml start with Linux, so that the two workflows have different job names.
     name: Windows, SQL Server ${{ matrix.server.version }}, ${{ matrix.server.edition }}, ${{ matrix.collation }}
-    runs-on: ${{ matrix.server.os }}
+    runs-on: windows-2025         # all the versions are installed on Windows Server 2025
     timeout-minutes: 45           # stops a job that hangs
     strategy:
       fail-fast: false            # every combination runs to the end, so one failure does not hide another
       matrix:
         server:
-          # os is the runner image. All the versions are installed on Windows Server 2025.
           # media is the setup media: an ISO file for the Developer Editions, and a self-extracting file for Express. It is downloaded directly, in the same way for all the versions and editions.
           # update is the page in the Microsoft Download Center that always has the latest cumulative update of the version. It is the second choice for the update.
-          - { version: 2017, edition: Developer, os: windows-2025, media: 'https://download.microsoft.com/download/E/F/2/EF23C21D-7860-4F05-88CE-39AA114B014B/SQLServer2017-x64-ENU-Dev.iso', update: 'https://www.microsoft.com/en-us/download/details.aspx?id=56128' }
-          - { version: 2017, edition: Express, os: windows-2025, media: 'https://download.microsoft.com/download/E/F/2/EF23C21D-7860-4F05-88CE-39AA114B014B/SQLEXPR_x64_ENU.exe', update: 'https://www.microsoft.com/en-us/download/details.aspx?id=56128' }
-          - { version: 2019, edition: Developer, os: windows-2025, media: 'https://download.microsoft.com/download/8/4/c/84c6c430-e0f5-476d-bf43-eaaa222a72e0/SQLServer2019-x64-ENU-Dev.iso', update: 'https://www.microsoft.com/en-us/download/details.aspx?id=100809' }
-          - { version: 2019, edition: Express, os: windows-2025, media: 'https://download.microsoft.com/download/8/4/c/84c6c430-e0f5-476d-bf43-eaaa222a72e0/SQLEXPR_x64_ENU.exe', update: 'https://www.microsoft.com/en-us/download/details.aspx?id=100809' }
-          - { version: 2022, edition: Developer, os: windows-2025, media: 'https://download.microsoft.com/download/3/8/d/38de7036-2433-4207-8eae-06e247e17b25/SQLServer2022-x64-ENU-Dev.iso', update: 'https://www.microsoft.com/en-us/download/details.aspx?id=105013' }
-          - { version: 2022, edition: Express, os: windows-2025, media: 'https://download.microsoft.com/download/3/8/d/38de7036-2433-4207-8eae-06e247e17b25/SQLEXPR_x64_ENU.exe', update: 'https://www.microsoft.com/en-us/download/details.aspx?id=105013' }
-          - { version: 2025, edition: EnterpriseDeveloper, os: windows-2025, media: 'https://download.microsoft.com/download/dea8c210-c44a-4a9d-9d80-0c81578860c5/ENU/SQLServer2025-x64-ENU-EntDev.iso', update: 'https://www.microsoft.com/en-us/download/details.aspx?id=108788' }
-          - { version: 2025, edition: StandardDeveloper, os: windows-2025, media: 'https://download.microsoft.com/download/dea8c210-c44a-4a9d-9d80-0c81578860c5/ENU/SQLServer2025-x64-ENU-StdDev.iso', update: 'https://www.microsoft.com/en-us/download/details.aspx?id=108788' }
-          - { version: 2025, edition: Express, os: windows-2025, media: 'https://download.microsoft.com/download/dea8c210-c44a-4a9d-9d80-0c81578860c5/ENU/SQLEXPR_x64_ENU.exe', update: 'https://www.microsoft.com/en-us/download/details.aspx?id=108788' }
+          - { version: 2017, edition: Developer, media: 'https://download.microsoft.com/download/E/F/2/EF23C21D-7860-4F05-88CE-39AA114B014B/SQLServer2017-x64-ENU-Dev.iso', update: 'https://www.microsoft.com/en-us/download/details.aspx?id=56128' }
+          - { version: 2017, edition: Express, media: 'https://download.microsoft.com/download/E/F/2/EF23C21D-7860-4F05-88CE-39AA114B014B/SQLEXPR_x64_ENU.exe', update: 'https://www.microsoft.com/en-us/download/details.aspx?id=56128' }
+          - { version: 2019, edition: Developer, media: 'https://download.microsoft.com/download/8/4/c/84c6c430-e0f5-476d-bf43-eaaa222a72e0/SQLServer2019-x64-ENU-Dev.iso', update: 'https://www.microsoft.com/en-us/download/details.aspx?id=100809' }
+          - { version: 2019, edition: Express, media: 'https://download.microsoft.com/download/8/4/c/84c6c430-e0f5-476d-bf43-eaaa222a72e0/SQLEXPR_x64_ENU.exe', update: 'https://www.microsoft.com/en-us/download/details.aspx?id=100809' }
+          - { version: 2022, edition: Developer, media: 'https://download.microsoft.com/download/3/8/d/38de7036-2433-4207-8eae-06e247e17b25/SQLServer2022-x64-ENU-Dev.iso', update: 'https://www.microsoft.com/en-us/download/details.aspx?id=105013' }
+          - { version: 2022, edition: Express, media: 'https://download.microsoft.com/download/3/8/d/38de7036-2433-4207-8eae-06e247e17b25/SQLEXPR_x64_ENU.exe', update: 'https://www.microsoft.com/en-us/download/details.aspx?id=105013' }
+          - { version: 2025, edition: EnterpriseDeveloper, media: 'https://download.microsoft.com/download/dea8c210-c44a-4a9d-9d80-0c81578860c5/ENU/SQLServer2025-x64-ENU-EntDev.iso', update: 'https://www.microsoft.com/en-us/download/details.aspx?id=108788' }
+          - { version: 2025, edition: StandardDeveloper, media: 'https://download.microsoft.com/download/dea8c210-c44a-4a9d-9d80-0c81578860c5/ENU/SQLServer2025-x64-ENU-StdDev.iso', update: 'https://www.microsoft.com/en-us/download/details.aspx?id=108788' }
+          - { version: 2025, edition: Express, media: 'https://download.microsoft.com/download/dea8c210-c44a-4a9d-9d80-0c81578860c5/ENU/SQLEXPR_x64_ENU.exe', update: 'https://www.microsoft.com/en-us/download/details.aspx?id=108788' }
         collation:
           - SQL_Latin1_General_CP1_CI_AS
           - SQL_Latin1_General_CP1_CS_AS
