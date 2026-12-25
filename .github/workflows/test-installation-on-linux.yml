@@ -1,0 +1,166 @@
+name: Test installation on Linux
+
+# Installs MaintenanceSolution.sql on SQL Server 2017, 2019, 2022, and 2025, each with a case-insensitive and a case-sensitive server collation, for every pull request to main.
+# Each version is tested with all the editions that are free to use for testing. SQL Server 2025 has two Developer Editions, one for Enterprise and one for Standard.
+# SQL Server runs in the container images that Microsoft publishes, so this is a test on SQL Server on Linux.
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main                      # confirms that main itself installs after a merge
+  workflow_dispatch:              # adds a manual "Run workflow" button, handy for testing
+
+permissions:
+  contents: read         # the workflow only reads the repository
+
+jobs:
+  install:
+    name: Linux, SQL Server ${{ matrix.server.version }}, ${{ matrix.server.edition }}, ${{ matrix.collation }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15           # stops a job that hangs
+    strategy:
+      fail-fast: false            # every combination runs to the end, so one failure does not hide another
+      matrix:
+        server:
+          - { version: 2017, edition: Developer }
+          - { version: 2017, edition: Express }
+          - { version: 2019, edition: Developer }
+          - { version: 2019, edition: Express }
+          - { version: 2022, edition: Developer }
+          - { version: 2022, edition: Express }
+          - { version: 2025, edition: EnterpriseDeveloper }
+          - { version: 2025, edition: StandardDeveloper }
+          - { version: 2025, edition: Express }
+        collation:
+          - SQL_Latin1_General_CP1_CI_AS
+          - SQL_Latin1_General_CP1_CS_AS
+    env:
+      IMAGE: mcr.microsoft.com/mssql/server:${{ matrix.server.version }}-latest   # the latest update of each version
+      COLLATION: ${{ matrix.collation }}
+      EDITION: ${{ matrix.server.edition }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+
+      - name: Start SQL Server
+        run: |
+          set -euo pipefail
+
+          # A helper, so that the steps can run "container-sqlcmd -Q <query>" and "container-sqlcmd -i <file>".
+          # It runs the sqlcmd that is included in the image, inside the container, as sa.
+          # sqlcmd is in /opt/mssql-tools18 in the newer images and in /opt/mssql-tools in the older ones.
+          # -C trusts the self-signed certificate of the container. -b makes sqlcmd stop and return an error code when a command fails.
+          cat > "$RUNNER_TEMP/container-sqlcmd" << 'EOF'
+          #!/bin/bash
+          exec docker exec sqlserver bash -c '
+            SQLCMD=$(ls /opt/mssql-tools*/bin/sqlcmd | tail -n 1)
+            exec "$SQLCMD" -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -C -b "$@"
+          ' sqlcmd "$@"
+          EOF
+          chmod +x "$RUNNER_TEMP/container-sqlcmd"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          export PATH="$RUNNER_TEMP:$PATH"
+
+          # SQL Server is ready when it accepts connections as sa, all the system databases are online, and the server collation is the requested one.
+          # This also confirms that MSSQL_COLLATION was applied and not silently ignored.
+          READY="IF EXISTS (SELECT * FROM sys.databases WHERE state_desc <> 'ONLINE') RAISERROR('The system databases are not online yet.',16,1) ELSE IF CAST(SERVERPROPERTY('Collation') AS nvarchar(128)) <> '$COLLATION' RAISERROR('The server collation is not $COLLATION.',16,1)"
+
+          # A server collation other than the default is set during the first start, after SQL Server has begun to accept connections.
+          # SQL Server reports the new server collation as soon as that change has started, while it is still rebuilding the system databases.
+          # The two messages in the error log show that the change has started and that it has finished.
+          is_ready () {
+            container-sqlcmd -l 5 -Q "$READY" || return 1
+            ERROR_LOG=$(docker logs sqlserver 2>&1) || return 1
+            if grep -q "Attempting to change default collation" <<< "$ERROR_LOG" && ! grep -q "The default collation was successfully changed" <<< "$ERROR_LOG"; then
+              echo "The server collation is still being changed."
+              return 1
+            fi
+          }
+
+          # SQL Server in a container can occasionally fail during startup, so the start is tried up to 3 times.
+          for attempt in 1 2 3; do
+            echo "=== Start attempt $attempt of 3 ==="
+
+            # The sa password is random and only exists for this run.
+            # The container keeps it in its own environment, so no later step needs to know it.
+            SA_PASSWORD="Aa1-$(openssl rand -hex 16)"
+            echo "::add-mask::$SA_PASSWORD"
+
+            # ACCEPT_EULA=Y accepts the SQL Server license terms. MSSQL_PID selects the edition.
+            docker run --detach --name sqlserver \
+              --env ACCEPT_EULA=Y \
+              --env MSSQL_PID="$EDITION" \
+              --env MSSQL_SA_PASSWORD="$SA_PASSWORD" \
+              --env MSSQL_COLLATION="$COLLATION" \
+              "$IMAGE"
+
+            # SECONDS is the number of seconds since this step started.
+            DEADLINE=$((SECONDS + 180))
+            while [ "$SECONDS" -lt "$DEADLINE" ]; do
+              if is_ready > /dev/null 2>&1; then
+                echo "SQL Server is ready."
+                exit 0
+              fi
+              if [ "$(docker inspect --format '{{.State.Running}}' sqlserver)" != "true" ]; then
+                echo "The container has stopped."
+                break
+              fi
+              sleep 2
+            done
+
+            echo "SQL Server did not start. The last check returned:"
+            is_ready || true
+
+            # The container of the last attempt is kept, so that its error log is shown by the last step.
+            if [ "$attempt" -lt 3 ]; then
+              echo "The end of the SQL Server error log:"
+              docker logs --tail 40 sqlserver || true
+              docker rm --force sqlserver > /dev/null
+            fi
+          done
+
+          echo "SQL Server could not be started."
+          exit 1
+
+      - name: Show the version and the server collation, and check the edition
+        run: |
+          set -euo pipefail
+
+          container-sqlcmd -W -h -1 -Q "SET NOCOUNT ON; SELECT @@VERSION; SELECT 'Server collation: ' + CAST(SERVERPROPERTY('Collation') AS nvarchar(128))"
+
+          case "$EDITION" in
+            Developer | EnterpriseDeveloper) ENGINE_EDITION=3 ;;   # has the features of the Enterprise Edition
+            StandardDeveloper)               ENGINE_EDITION=2 ;;   # has the features of the Standard Edition
+            Express)                         ENGINE_EDITION=4 ;;
+          esac
+          container-sqlcmd -Q "IF CAST(SERVERPROPERTY('EngineEdition') AS int) <> $ENGINE_EDITION RAISERROR('The edition is not $EDITION.',16,1)"
+
+      - name: Install MaintenanceSolution.sql
+        run: |
+          set -euo pipefail
+
+          docker cp MaintenanceSolution.sql sqlserver:/tmp/MaintenanceSolution.sql
+          container-sqlcmd -i /tmp/MaintenanceSolution.sql
+          echo "MaintenanceSolution.sql was installed without errors."
+
+      - name: Check that the objects and the jobs were created
+        run: |
+          set -euo pipefail
+
+          container-sqlcmd -W -Q "SET NOCOUNT ON; SELECT name AS [Object], type_desc AS [Type] FROM master.sys.objects WHERE name IN ('CommandLog', 'CommandExecute', 'DatabaseBackup', 'DatabaseIntegrityCheck', 'IndexOptimize') ORDER BY name"
+          container-sqlcmd -Q "IF (SELECT COUNT(*) FROM master.sys.objects WHERE (name = 'CommandLog' AND type = 'U') OR (name IN ('CommandExecute', 'DatabaseBackup', 'DatabaseIntegrityCheck', 'IndexOptimize') AND type = 'P')) <> 5 RAISERROR('One or more of the objects were not created.',16,1)"
+
+          # SQL Server Express does not have SQL Server Agent, so no jobs are created there.
+          container-sqlcmd -W -Q "SET NOCOUNT ON; SELECT name AS [Job] FROM msdb.dbo.sysjobs ORDER BY name"
+          if [ "$EDITION" = "Express" ]; then
+            container-sqlcmd -Q "IF EXISTS (SELECT * FROM msdb.dbo.sysjobs) RAISERROR('Jobs were created on SQL Server Express.',16,1)"
+          else
+            container-sqlcmd -Q "IF NOT EXISTS (SELECT * FROM msdb.dbo.sysjobs) RAISERROR('No jobs were created.',16,1)"
+          fi
+
+      - name: Show the SQL Server error log
+        if: failure()             # only when one of the steps above has failed, to help find the reason
+        run: docker logs sqlserver || true
