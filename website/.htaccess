@@ -1,0 +1,57 @@
+Options +IncludesNOEXEC
+Options -Indexes
+
+AddType text/html .html
+AddType application/pdf .pdf
+AddType application/octet-stream .sql
+
+AddCharset UTF-8 .html
+AddCharset UTF-8 .txt
+
+<IfModule mod_headers.c>
+  Header set Cache-Control "no-cache"
+
+  <FilesMatch "\.(css|png|jpg|gif|ico)$">
+    Header set Cache-Control "max-age=86400"
+  </FilesMatch>
+
+  <FilesMatch "\.sql$">
+    Header set Cache-Control "no-store, must-revalidate"
+    Header set Content-Disposition "attachment"
+  </FilesMatch>
+
+  Header always set Strict-Transport-Security "max-age=31536000" env=HTTPS
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set X-Frame-Options "DENY"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  Header always set Permissions-Policy "geolocation=(), microphone=(), camera=()"
+  Header always set Content-Security-Policy "default-src 'self'; script-src 'none'; object-src 'none'; style-src 'self'; img-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+
+  <Files "newsletter.html">
+    Header always set Content-Security-Policy "default-src 'self'; script-src 'sha256-XaNpbrjpIwxbd+qIK9ggJnPHBeTIHuRyGgJkmaxrH7E=' https://*.wufoo.com; frame-src 'self' https://*.wufoo.com; object-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+  </Files>
+
+  <Files "thank-you.html">
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set Content-Security-Policy "default-src 'self'; script-src 'none'; object-src 'none'; style-src 'self'; img-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
+  </Files>
+</IfModule>
+
+ErrorDocument 403 /access-denied.html
+ErrorDocument 404 /page-not-found.html
+
+RewriteEngine On
+
+# Redirect legacy URLs
+RewriteRule ^Documentation\.html$ https://ola.hallengren.com/ [R=301,L]
+RewriteRule ^Versions\.html$ https://ola.hallengren.com/versions.html [R=301,L]
+
+# Force HTTPS
+RewriteCond %{HTTPS} off
+RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+
+# Block direct requests for include files and for dot files
+RewriteRule ^includes/ - [F,NS]
+RewriteRule (^|/)\.(?!well-known/) - [F]
+
+AddHandler server-parsed .html
