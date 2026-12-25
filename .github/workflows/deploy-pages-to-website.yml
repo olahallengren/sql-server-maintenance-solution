@@ -1,0 +1,129 @@
+name: Deploy pages to website
+
+# Uploads the website directory to the website over FTPS whenever a change to it is merged to main.
+# Upload only: files are added or replaced, and nothing is ever deleted on the server.
+# A merge uploads only the files it added or changed. A manual run uploads every file.
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - website/**
+  workflow_dispatch:              # adds a manual "Run workflow" button; it uploads every file
+
+permissions:
+  contents: read         # the workflow only reads the repository
+
+concurrency:
+  group: deploy-pages-to-website   # one deploy at a time; a second one waits for the first
+  cancel-in-progress: false
+
+env:
+  LOCAL_DIR: "website"            # directory in the repository
+  REMOTE_DIR: "/public_html"      # web root on the server
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'   # a manual run from another branch is skipped
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          fetch-depth: 0   # full history, needed to find the files changed by the merge
+
+      - name: Install lftp (FTPS client)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq lftp
+
+      - name: Upload files over FTPS
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          LFTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}   # the commit main pointed to before the merge
+        run: |
+          set -u
+
+          # The scripts folder belongs to the "Deploy scripts to website" workflow. It must not exist here.
+          if [ -e "$LOCAL_DIR/scripts" ]; then
+            echo "$LOCAL_DIR/scripts must not exist; the scripts are deployed from the repository root."
+            exit 1
+          fi
+
+          # Explicit FTPS (AUTH TLS) on port 21.
+          # Each file is uploaded under a temporary name and renamed into place, so a page is never served half-written.
+          SETTINGS="set ftp:ssl-force true; set ftp:ssl-protect-data true; set ssl:verify-certificate true; set net:max-retries 2; set net:timeout 60; set xfer:use-temp-file true"
+
+          # The password is read from the LFTP_PASSWORD environment variable, keeping it off the command line and out of the process table.
+          run_lftp () {
+            lftp -p 21 --env-password -u "$FTP_USERNAME" -e "$SETTINGS; $1; bye" "$FTP_SERVER"
+          }
+
+          # Upload only: no --delete, so files that exist only on the server are left alone.
+          # --transfer-all uploads every file in the given directory. Without it, a changed file with the same size
+          # and a close timestamp is skipped.
+          # --depth-first uploads the files in subdirectories (includes, images) before the pages that use them.
+          upload () {
+            run_lftp "mirror --reverse --transfer-all --depth-first --no-perms --verbose $1 $REMOTE_DIR"
+          }
+
+          # A merge uploads only the files it added or changed: they are copied to a staging directory, and that
+          # directory is uploaded. A manual run, or a merge where the previous commit is unknown, uploads every file.
+          STAGE="$RUNNER_TEMP/website-changed"
+          CHANGED_ONLY=false
+          if [ "$EVENT_NAME" = "push" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            CHANGED_ONLY=true
+            mkdir -p "$STAGE"
+            (
+              cd "$LOCAL_DIR" || exit 1
+              git diff --relative --name-only --no-renames --diff-filter=AM -z "$BEFORE" "$GITHUB_SHA" -- . | xargs -0 -r cp --parents -t "$STAGE"
+              REMOVED=$(git diff --relative --name-only --no-renames --diff-filter=D "$BEFORE" "$GITHUB_SHA" -- .)
+              if [ -n "$REMOVED" ]; then
+                echo "Removed from the repository, left on the server (upload only):"
+                printf '%s\n' "$REMOVED"
+              fi
+            ) || exit 1
+            echo "Files added or changed by this merge: $(find "$STAGE" -type f | wc -l)"
+          else
+            echo "Uploading every file."
+          fi
+
+          # Verification: a dry run over the whole directory that compares sizes only.
+          # Any file it still wants to upload is missing or has the wrong size.
+          verify () {
+            # The dry run always prints one "mkdir -p" line for the web root itself; that line is dropped.
+            LISTING=$(run_lftp "mirror --reverse --dry-run --ignore-time --no-perms $LOCAL_DIR $REMOTE_DIR") || return 1
+            PENDING=$(printf '%s\n' "$LISTING" | grep -v '^mkdir -p ' || true)
+            if [ -n "$PENDING" ]; then
+              echo "VERIFY FAILED: these files are missing or have the wrong size on the server:"
+              printf '%s\n' "$PENDING"
+              return 1
+            fi
+            echo "Verified $(find "$LOCAL_DIR" -type f | wc -l) files."
+            return 0
+          }
+
+          # Try the whole upload-and-verify up to 3 times.
+          # The first attempt uploads the changed files. If it fails, the next attempts upload every file, which repairs
+          # anything else that is missing or has the wrong size.
+          for attempt in 1 2 3; do
+            echo "=== Upload attempt $attempt of 3 ==="
+            if [ "$CHANGED_ONLY" = "true" ] && [ "$attempt" -eq 1 ]; then
+              SOURCE="$STAGE"
+            else
+              SOURCE="$LOCAL_DIR"
+            fi
+            if upload "$SOURCE" && verify; then
+              echo "Deploy succeeded and verified."
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Attempt $attempt failed - waiting 120 seconds before retrying."
+              sleep 120
+            fi
+          done
+
+          echo "All attempts failed. The website may be behind or partially updated; re-run this workflow when the host is reachable to make it consistent."
+          exit 1
