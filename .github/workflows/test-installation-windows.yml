@@ -24,13 +24,14 @@ jobs:
         server:
           # os is the runner image. SQL Server 2017 and 2019 are installed on Windows Server 2022, and SQL Server 2022 and 2025 on Windows Server 2025.
           # installer is the small installer that Microsoft publishes for each version and edition. It downloads the setup media.
+          # The installer for SQL Server 2022 Developer does not finish the download, so for that one, installer is the ISO file itself.
           # media is the type of setup media: an ISO file for the Developer Editions, and a self-extracting file (Core) for Express.
           # update is the page in the Microsoft Download Center that always has the latest cumulative update of the version. It is the second choice for the update.
           - { version: 2017, edition: Developer, os: windows-2022, installer: 'https://go.microsoft.com/fwlink/?linkid=853016', update: 'https://www.microsoft.com/en-us/download/details.aspx?id=56128', media: ISO }
           - { version: 2017, edition: Express, os: windows-2022, installer: 'https://go.microsoft.com/fwlink/?linkid=853017', update: 'https://www.microsoft.com/en-us/download/details.aspx?id=56128', media: Core }
           - { version: 2019, edition: Developer, os: windows-2022, installer: 'https://go.microsoft.com/fwlink/?linkid=866662', update: 'https://www.microsoft.com/en-us/download/details.aspx?id=100809', media: ISO }
           - { version: 2019, edition: Express, os: windows-2022, installer: 'https://go.microsoft.com/fwlink/?linkid=866658', update: 'https://www.microsoft.com/en-us/download/details.aspx?id=100809', media: Core }
-          - { version: 2022, edition: Developer, os: windows-2025, installer: 'https://download.microsoft.com/download/c/c/9/cc9c6797-383c-4b24-8920-dc057c1de9d3/SQL2022-SSEI-Dev.exe', update: 'https://www.microsoft.com/en-us/download/details.aspx?id=105013', media: ISO }
+          - { version: 2022, edition: Developer, os: windows-2025, installer: 'https://download.microsoft.com/download/3/8/d/38de7036-2433-4207-8eae-06e247e17b25/SQLServer2022-x64-ENU-Dev.iso', update: 'https://www.microsoft.com/en-us/download/details.aspx?id=105013', media: ISO }
           - { version: 2022, edition: Express, os: windows-2025, installer: 'https://go.microsoft.com/fwlink/?linkid=2215160', update: 'https://www.microsoft.com/en-us/download/details.aspx?id=105013', media: Core }
           - { version: 2025, edition: EnterpriseDeveloper, os: windows-2025, installer: 'https://go.microsoft.com/fwlink/?linkid=2344711', update: 'https://www.microsoft.com/en-us/download/details.aspx?id=108788', media: ISO }
           - { version: 2025, edition: StandardDeveloper, os: windows-2025, installer: 'https://go.microsoft.com/fwlink/?linkid=2344626', update: 'https://www.microsoft.com/en-us/download/details.aspx?id=108788', media: ISO }
@@ -55,15 +56,27 @@ jobs:
           $media = Join-Path $env:RUNNER_TEMP 'media'
           New-Item -ItemType Directory -Path $media | Out-Null
 
-          $installer = Join-Path $env:RUNNER_TEMP 'installer.exe'
-          Invoke-WebRequest -Uri $env:INSTALLER -OutFile $installer -MaximumRetryCount 3 -RetryIntervalSec 5
+          if ($env:INSTALLER.EndsWith('.iso')) {
+            # The address is the ISO file itself.
+            Invoke-WebRequest -Uri $env:INSTALLER -OutFile (Join-Path $media (Split-Path -Path $env:INSTALLER -Leaf)) -MaximumRetryCount 3 -RetryIntervalSec 5
+          }
+          else {
+            $installer = Join-Path $env:RUNNER_TEMP 'installer.exe'
+            Invoke-WebRequest -Uri $env:INSTALLER -OutFile $installer -MaximumRetryCount 3 -RetryIntervalSec 5
 
-          # The file properties show which installer was downloaded.
-          (Get-Item $installer).VersionInfo | Format-List ProductName, ProductVersion, OriginalFilename
+            # The file properties show which installer was downloaded.
+            (Get-Item $installer).VersionInfo | Format-List ProductName, ProductVersion, OriginalFilename
 
-          $process = Start-Process -FilePath $installer -ArgumentList '/ACTION=Download', "/MEDIAPATH=$media", "/MEDIATYPE=$env:MEDIA_TYPE", '/QUIET' -Wait -PassThru
-          if ($process.ExitCode -ne 0) {
-            throw "The download of the setup media returned the exit code $($process.ExitCode)."
+            # The installer is stopped if it has not finished in 15 minutes, so that an installer that hangs does not hold the job until the timeout of the job.
+            $process = Start-Process -FilePath $installer -ArgumentList '/ACTION=Download', "/MEDIAPATH=$media", "/MEDIATYPE=$env:MEDIA_TYPE", '/QUIET' -PassThru
+            $null = $process.Handle   # keeps the exit code available after the process has ended
+            if (-not $process.WaitForExit(15 * 60 * 1000)) {
+              $process.Kill($true)
+              throw 'The download of the setup media did not finish in 15 minutes.'
+            }
+            if ($process.ExitCode -ne 0) {
+              throw "The download of the setup media returned the exit code $($process.ExitCode)."
+            }
           }
 
           Get-ChildItem -Path $media | Format-Table Name, Length
@@ -161,6 +174,16 @@ jobs:
           }
 
           Get-ChildItem -Path $updates | Format-Table Name, Length
+
+      - name: Show the disk sector sizes
+        run: |
+          # SQL Server does not start on a disk that has a sector size of more than 4096 bytes, and the runners do not all have the same disks.
+          # The sector sizes are shown in every job, so that a job where the SQL Server setup fails can be compared with a job where it succeeds.
+          foreach ($drive in (Get-PSDrive -PSProvider FileSystem | Where-Object { $_.Free -gt 0 }).Name) {
+            Write-Host "=== Drive ${drive}: ==="
+            fsutil fsinfo sectorinfo "${drive}:"
+          }
+          exit 0
 
       - name: Install SQL Server
         run: |
@@ -309,7 +332,7 @@ jobs:
             local-sqlcmd -Q "IF NOT EXISTS (SELECT * FROM msdb.dbo.sysjobs WHERE name <> 'syspolicy_purge_history') RAISERROR('No jobs were created.',16,1)"
           }
 
-      - name: Show the SQL Server setup log and the SQL Server error log
+      - name: Show the SQL Server setup log, the SQL Server error logs, and the Windows application log
         if: failure()             # only when one of the steps above has failed, to help find the reason
         run: |
           $ErrorActionPreference = 'Continue'
@@ -317,5 +340,12 @@ jobs:
           Write-Host '=== The summary of the SQL Server setup ==='
           Get-ChildItem -Path 'C:\Program Files\Microsoft SQL Server\*\Setup Bootstrap\Log\Summary.txt' -ErrorAction SilentlyContinue | Get-Content
 
-          Write-Host '=== The SQL Server error log ==='
-          Get-ChildItem -Path 'C:\Program Files\Microsoft SQL Server\MSSQL*.MSSQLSERVER\MSSQL\Log\ERRORLOG' -ErrorAction SilentlyContinue | Get-Content
+          # The SQL Server setup starts SQL Server more than once, and every start has its own error log. ERRORLOG is the latest one.
+          foreach ($log in (Get-ChildItem -Path 'C:\Program Files\Microsoft SQL Server\MSSQL*.MSSQLSERVER\MSSQL\Log\ERRORLOG*' -ErrorAction SilentlyContinue | Sort-Object -Property Name)) {
+            Write-Host "=== The SQL Server error log $($log.Name) ==="
+            Get-Content -Path $log.FullName
+          }
+
+          # The Windows application log shows if SQL Server stopped because of a fault.
+          Write-Host '=== The errors in the Windows application log in the last hour ==='
+          Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Level = 1, 2; StartTime = (Get-Date).AddHours(-1) } -ErrorAction SilentlyContinue | Sort-Object -Property TimeCreated | Format-List TimeCreated, ProviderName, Id, Message
