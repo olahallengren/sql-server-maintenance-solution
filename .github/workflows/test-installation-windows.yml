@@ -184,6 +184,12 @@ jobs:
             Invoke-WebRequest -Uri $addresses[0] -OutFile $file -MaximumRetryCount 3 -RetryIntervalSec 5
           }
 
+          # The name of the file has the Knowledge Base number of the update. It is checked after the installation.
+          $reference = [regex]::Match((Split-Path -Path $file -Leaf), 'KB\d+').Value
+          if ($reference) {
+            Add-Content -Path $env:GITHUB_ENV -Value "UPDATE_REFERENCE=$reference"
+          }
+
           Get-ChildItem -Path $updates | Format-Table Name, Length
 
       - name: Install SQL Server
@@ -321,6 +327,11 @@ jobs:
 
           # SQL Server that has no cumulative update has no update level. This confirms that /UPDATESOURCE was applied and not silently ignored.
           local-sqlcmd -Q "IF SERVERPROPERTY('ProductUpdateLevel') IS NULL RAISERROR('The update was not installed.',16,1)"
+
+          # The update that is installed is the update that was downloaded. This is checked for both the first and the second choice for the update.
+          if ($env:UPDATE_REFERENCE) {
+            local-sqlcmd -Q "IF ISNULL(CAST(SERVERPROPERTY('ProductUpdateReference') AS nvarchar(128)), '') <> '$($env:UPDATE_REFERENCE)' RAISERROR('The update is not $($env:UPDATE_REFERENCE).',16,1)"
+          }
 
           # When the update came from the list of all the updates, the build number is the one in the list.
           if ($env:EXPECTED_BUILD) {
