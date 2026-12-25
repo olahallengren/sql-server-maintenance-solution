@@ -1,0 +1,71 @@
+<!--#include virtual="includes/doctype.html" -->
+
+<html lang="en">
+
+<head>
+
+<title>SQL Server Maintenance Solution Downloads</title>
+
+<!--#include virtual="includes/styles.html" -->
+
+<!--#include virtual="includes/http-equiv.html" -->
+
+<meta name="Description" content="Download the SQL Server Maintenance Solution">
+
+<!--#include virtual="includes/robots.html" -->
+
+</head>
+
+<body>
+
+<!--#include virtual="includes/header.html" -->
+
+<div id="content">
+
+<!--#include virtual="includes/menu.html" -->
+
+<main class="main" id="main">
+
+<h1>Downloads</h1>
+
+<!--#include virtual="includes/download.html" -->
+
+<p>You can also download the objects as separate scripts:</p>
+
+<ul>
+<li><a href="/scripts/DatabaseBackup.sql" rel="nofollow">DatabaseBackup.sql</a>: Stored procedure to back up databases</li>
+<li><a href="/scripts/DatabaseIntegrityCheck.sql" rel="nofollow">DatabaseIntegrityCheck.sql</a>: Stored procedure to check the integrity of databases</li>
+<li><a href="/scripts/IndexOptimize.sql" rel="nofollow">IndexOptimize.sql</a>: Stored procedure to rebuild and reorganize indexes and update statistics</li>
+<li><a href="/scripts/CommandExecute.sql" rel="nofollow">CommandExecute.sql</a>: Stored procedure to execute and log commands</li>
+<li><a href="/scripts/CommandLog.sql" rel="nofollow">CommandLog.sql</a>: Table to log commands</li>
+<li><a href="/scripts/Queue.sql" rel="nofollow">Queue.sql</a>: Table for processing databases in parallel</li>
+<li><a href="/scripts/QueueDatabase.sql" rel="nofollow">QueueDatabase.sql</a>: Table for processing databases in parallel</li>
+</ul>
+
+<p>Note that you always need CommandExecute; DatabaseBackup, DatabaseIntegrityCheck, and IndexOptimize use it.</p>
+
+<p>When you update DatabaseBackup, DatabaseIntegrityCheck, or IndexOptimize, you should also update CommandExecute.</p>
+
+<p>You need CommandLog if you are going to use the option to log commands to a table.</p>
+
+<p>You can download the last version of the SQL Server Maintenance Solution that runs on older SQL Server versions: <a href="/downloads-sql-server-2005.html">SQL Server 2005</a> | <a href="/downloads-sql-server-2008-2016.html">SQL Server 2008 to 2016</a></p>
+
+<p>The SQL Server Maintenance Solution is available on <a href="https://github.com/olahallengren/sql-server-maintenance-solution">GitHub</a>.</p>
+
+<p>You can verify the scripts against the SHA-256 checksums in <a href="/scripts/SHA256SUMS.txt" rel="nofollow">SHA256SUMS.txt</a>.</p>
+
+<p>Script to check version timestamps: <a href="/scripts/misc/VersionCheck.sql" rel="nofollow">VersionCheck.sql</a></p>
+
+<p>Sign up for the <a href="/newsletter.html">newsletter</a> to be alerted about updates to the solution.</p>
+
+<!--#include virtual="includes/main-footer.html" -->
+
+</main> <!-- main -->
+
+</div> <!-- content -->
+
+<!--#include virtual="includes/footer.html" -->
+
+</body>
+
+</html>

@@ -1,0 +1,273 @@
+<!--#include virtual="includes/doctype.html" -->
+
+<html lang="en">
+
+<head>
+
+<title>SQL Server Backup, Integrity Check, and Index and Statistics Maintenance</title>
+
+<!--#include virtual="includes/styles.html" -->
+
+<!--#include virtual="includes/http-equiv.html" -->
+
+<meta name="Description" content="Award-Winning SQL Server Maintenance Solution for backup, integrity check, index and statistics maintenance in SQL Server 2017, 2019, 2022, and 2025">
+
+<!--#include virtual="includes/robots.html" -->
+
+</head>
+
+<body>
+
+<!--#include virtual="includes/header.html" -->
+
+<div id="content">
+
+<!--#include virtual="includes/menu.html" -->
+
+<main class="main" id="main">
+
+<h1>SQL Server Backup, Integrity Check, and Index and Statistics Maintenance</h1>
+
+<p>The SQL Server Maintenance Solution is a set of scripts for running backups, integrity checks, and index and statistics maintenance on all editions of Microsoft SQL Server 2017, SQL Server 2019, SQL Server 2022, and SQL Server 2025. The solution is based on stored procedures. The solution has been designed for the most mission-critical environments, and it is used in many organizations around the world. The SQL Server Maintenance Solution has won multiple awards in the SQL Server community over the years and it is <a href="/license.html">free</a>.</p>
+
+<!--#include virtual="includes/testimonials.html" -->
+
+<h2>Getting Started</h2>
+
+<!--#include virtual="includes/download.html" -->
+
+<p>You can also <a href="/downloads.html">download</a> the objects as separate scripts.</p>
+
+<p>Learn more about using the SQL Server Maintenance Solution:</p>
+
+<ul>
+<li><a href="/sql-server-backup.html">DatabaseBackup</a>: SQL Server Backup</li>
+<li><a href="/sql-server-integrity-check.html">DatabaseIntegrityCheck</a>: SQL Server Integrity Check</li>
+<li><a href="/sql-server-index-and-statistics-maintenance.html">IndexOptimize</a>: SQL Server Index and Statistics Maintenance</li>
+</ul>
+
+<p>If you’re on an older version of SQL Server, you can download the last supported version: <a href="/downloads-sql-server-2005.html">SQL Server 2005</a> | <a href="/downloads-sql-server-2008-2016.html">SQL Server 2008 to 2016</a></p>
+
+<p>The SQL Server Maintenance Solution is available on <a href="https://github.com/olahallengren/sql-server-maintenance-solution">GitHub</a>.</p>
+
+<p>Sign up for the <a href="/newsletter.html">newsletter</a> to be alerted about updates to the solution.</p>
+
+<h2>New, more efficient compression algorithm in SQL Server 2025</h2>
+
+<p>Microsoft has introduced a new and more efficient <a href="https://techcommunity.microsoft.com/blog/azuresqlblog/zstd-compression-in-sql-server-2025/4415418">compression algorithm</a>, ZSTD, in SQL Server 2025. DatabaseBackup supports ZSTD.</p>
+
+<pre class="sql">EXECUTE dbo.DatabaseBackup
+@Databases = 'USER_DATABASES',
+@Directory = 'C:\Backup',
+@BackupType = 'FULL',
+@Compress = 'Y',
+@CompressionAlgorithm = 'ZSTD',
+@CompressionLevel = 'LOW'</pre>
+
+<p>SQL Server 2025 also supports non-copy-only full and differential <a href="https://techcommunity.microsoft.com/blog/azuresqlblog/introducing-backups-on-secondary-for-sql-server-always-on-availability-groups-wi/4422167">backups on secondary replicas</a>. DatabaseBackup supports this.</p>
+
+<h2>Backup to S3 storage</h2>
+
+<p>Are you backing up to S3 storage? DatabaseBackup has native support for backup to AWS S3 and other S3-compatible storage.</p>
+
+<pre class="sql">EXECUTE dbo.DatabaseBackup
+@Databases = 'USER_DATABASES',
+@URL = 's3://myaccount.s3.us-east-1.amazonaws.com/mybucket',
+@BackupType = 'FULL',
+@Compress = 'Y',
+@Verify = 'Y',
+@MaxTransferSize = 20971520,
+@BackupOptions = '{"s3": {"region":"us-east-1"}}'</pre>
+
+<h2>SQL Server Smart Backup to Multiple Files</h2>
+
+<p>Are you backing up to multiple files to improve backup performance? Are you running into the size limitations when backing up to Azure Blob Storage?</p>
+
+<p>DatabaseBackup has support for dynamically determining the number of files.</p>
+
+<p>Here’s how it can be used to back up databases of 10240 MB or larger to 8 files, and smaller databases to one file.</p>
+<pre class="sql">EXECUTE dbo.DatabaseBackup
+@Databases = 'USER_DATABASES',
+@Directory = 'C:\Backup',
+@BackupType = 'FULL',
+@Compress = 'Y',
+@Checksum = 'Y',
+@NumberOfFiles = 8,
+@MinBackupSizeForMultipleFiles = 10240</pre>
+
+<p>Here’s how it can be used to dynamically calculate the number of backup files, so that each file gets a maximum of 10240 MB.</p>
+<pre class="sql">EXECUTE dbo.DatabaseBackup
+@Databases = 'USER_DATABASES',
+@Directory = 'C:\Backup',
+@BackupType = 'FULL',
+@Compress = 'Y',
+@Checksum = 'Y',
+@MaxFileSize = 10240</pre>
+
+<h2>Online Resumable Index Rebuilds</h2>
+<p>SQL Server and IndexOptimize have support for online resumable index rebuilds. This feature lets you resume an index rebuild if it gets aborted. Here’s how to use it:</p>
+
+<pre class="sql">EXECUTE dbo.IndexOptimize
+@Databases = 'USER_DATABASES',
+@FragmentationLow = NULL,
+@FragmentationMedium = 'INDEX_REORGANIZE,INDEX_REBUILD_ONLINE,INDEX_REBUILD_OFFLINE',
+@FragmentationHigh = 'INDEX_REBUILD_ONLINE,INDEX_REBUILD_OFFLINE',
+@Resumable = 'Y'</pre>
+
+<h2>SQL Server Smart Differential and Transaction Log Backup</h2>
+
+<p>SQL Server has support for checking how much of a database has been modified since the last (non-copy-only) full backup, and how much transaction log has been generated since the last log backup. DatabaseBackup uses this to perform smart differential and transaction log backups.</p>
+
+<p>Here’s how it can be used to perform a differential backup if less than 50% of the database has been modified, and a full backup if 50% or more of the database has been modified.</p>
+
+<pre class="sql">EXECUTE dbo.DatabaseBackup
+@Databases = 'USER_DATABASES',
+@Directory = 'C:\Backup',
+@BackupType = 'DIFF',
+@ChangeBackupType = 'Y',
+@MinModificationLevel = 50
+</pre>
+
+<p>Here’s how it can be used to perform a transaction log backup if 1 GB of log has been generated since the last log backup, or if it has not been backed up for 300 seconds. This enables you to do more frequent log backups when there is more activity.</p>
+
+<pre class="sql">EXECUTE dbo.DatabaseBackup
+@Databases = 'USER_DATABASES',
+@Directory = 'C:\Backup',
+@BackupType = 'LOG',
+@MinLogSizeSinceLastLogBackup = 1024,
+@MinTimeSinceLastLogBackup = 300</pre>
+
+<h2>SQL Server Backup on Linux</h2>
+
+<p>The SQL Server Maintenance Solution supports SQL Server on Linux. Here’s how you can use it to back up your databases:</p>
+
+<pre class="sql">EXECUTE dbo.DatabaseBackup
+@Databases = 'USER_DATABASES',
+@Directory = '/var/opt/mssql/backup',
+@BackupType = 'FULL',
+@Verify = 'Y',
+@Compress = 'Y',
+@Checksum = 'Y'</pre>
+
+<h2>Striping of backups to Azure Blob Storage</h2>
+
+<p>The SQLCAT team has a <a href="https://learn.microsoft.com/en-us/archive/blogs/sqlcat/backing-up-a-vldb-to-azure-blob-storage">blog</a> post about how you can optimize performance when backing up to Azure Blob Storage. You can stripe the backups to multiple files, and use the options MAXTRANSFERSIZE and BLOCKSIZE.</p>
+
+<pre class="sql">EXECUTE dbo.DatabaseBackup
+@Databases = 'USER_DATABASES',
+@URL = 'https://myaccount.blob.core.windows.net/mycontainer',
+@BackupType = 'FULL',
+@Compress = 'Y',
+@Verify = 'Y',
+@NumberOfFiles = 8,
+@MaxTransferSize = 4194304,
+@BlockSize = 65536
+</pre>
+
+<h2>Working with Availability Groups</h2>
+
+<p>The SQL Server Maintenance Solution allows you to select or exclude availability groups. Here’s how it works in DatabaseBackup.</p>
+
+<p>Select one availability group:</p>
+
+<pre class="sql">EXECUTE dbo.DatabaseBackup
+@AvailabilityGroups = 'AG1',
+@Directory = 'C:\Backup',
+@BackupType = 'FULL'</pre>
+
+<p>Select multiple availability groups:</p>
+
+<pre class="sql">EXECUTE dbo.DatabaseBackup
+@AvailabilityGroups = 'AG1, AG2',
+@Directory = 'C:\Backup',
+@BackupType = 'FULL'</pre>
+
+<p>Select all availability groups except one:</p>
+
+<pre class="sql">EXECUTE dbo.DatabaseBackup
+@AvailabilityGroups = 'ALL_AVAILABILITY_GROUPS, -AG1',
+@Directory = 'C:\Backup',
+@BackupType = 'FULL'</pre>
+
+<p>What if you want to select all user databases that are not in availability groups? You can use the AVAILABILITY_GROUP_DATABASES keyword in the @Databases parameter:</p>
+
+<pre class="sql">EXECUTE dbo.DatabaseBackup
+@Databases = 'USER_DATABASES, -AVAILABILITY_GROUP_DATABASES',
+@Directory = 'C:\Backup',
+@BackupType = 'FULL'</pre>
+
+<p>It works the same way in DatabaseBackup, DatabaseIntegrityCheck, and IndexOptimize.</p>
+
+<h2>Intelligent Index Maintenance</h2>
+
+<p>The SQL Server Maintenance Solution lets you intelligently rebuild or reorganize only the indexes that are fragmented. In the IndexOptimize procedure, you can define a preferred index maintenance operation for each fragmentation group. Take a look at this code:</p>
+
+<pre class="sql">EXECUTE dbo.IndexOptimize @Databases = 'USER_DATABASES',
+@FragmentationLow = NULL,
+@FragmentationMedium = 'INDEX_REORGANIZE,INDEX_REBUILD_ONLINE,INDEX_REBUILD_OFFLINE',
+@FragmentationHigh = 'INDEX_REBUILD_ONLINE,INDEX_REBUILD_OFFLINE',
+@FragmentationLevel1 = 5,
+@FragmentationLevel2 = 30</pre>
+
+<p>In this example, indexes that have a high fragmentation level will be rebuilt, online if possible. Indexes that have a medium fragmentation level will be reorganized. Indexes that have a low fragmentation level will remain untouched.</p>
+
+<h2>Update Statistics</h2>
+
+<p>The IndexOptimize procedure can also be used to update statistics. You can choose to update all statistics, statistics on indexes only, or statistics on columns only. You can also choose to update the statistics only if any rows have been modified since the most recent statistics update.</p>
+
+<pre class="sql">EXECUTE dbo.IndexOptimize @Databases = 'USER_DATABASES',
+@FragmentationLow = NULL,
+@FragmentationMedium = 'INDEX_REORGANIZE,INDEX_REBUILD_ONLINE,INDEX_REBUILD_OFFLINE',
+@FragmentationHigh = 'INDEX_REBUILD_ONLINE,INDEX_REBUILD_OFFLINE',
+@FragmentationLevel1 = 5,
+@FragmentationLevel2 = 30,
+@UpdateStatistics = 'ALL',
+@OnlyModifiedStatistics = 'Y'</pre>
+
+<h2>Solve “No Current Database” Issues</h2>
+
+<p>Most DBAs have experienced the error message “BACKUP LOG cannot be performed because there is no current database backup” or “Cannot perform a differential backup for database, because a current database backup does not exist”. These errors usually occur when you have created a new database or changed the database recovery model from Simple to Full. The answer is to determine, before you run the backup, whether a differential or transaction log backup can be performed. You can use the DatabaseBackup procedure’s @ChangeBackupType option to change the backup type dynamically if a differential or transaction log backup cannot be performed.</p>
+
+<p>Here’s an example of how to use the @ChangeBackupType option:</p>
+
+<pre class="sql">EXECUTE dbo.DatabaseBackup
+@Databases = 'USER_DATABASES',
+@Directory = 'C:\Backup',
+@BackupType = 'LOG',
+@Verify = 'Y',
+@ChangeBackupType = 'Y',
+@CleanupTime = 24</pre>
+
+<h2>Run Integrity Checks of Very Large Databases</h2>
+
+<p>The SQL Server Maintenance Solution has been designed to do integrity checks of very large databases. In the DatabaseIntegrityCheck procedure you can choose to do the checks on the database level, the filegroup level, or the table level. It also supports limiting the checks to the physical structures of the database:</p>
+
+<pre class="sql">EXECUTE dbo.DatabaseIntegrityCheck
+@Databases = 'USER_DATABASES',
+@CheckCommands = 'CHECKDB',
+@PhysicalOnly = 'Y'</pre>
+
+<h2>SQL Server Community Awards</h2>
+
+<p>The SQL Server Maintenance Solution has been voted Best Free Tool in the SQL Server Magazine Awards:</p>
+
+<ul>
+<li>2013 SQL Server Magazine Community Choice: Best Free Tool, Gold award</li>
+<li>2012 SQL Server Magazine Community Choice: Best Free Tool, Gold award</li>
+<li>2011 SQL Server Magazine Editors’ Best: Best Free Tool, Silver award</li>
+<li>2011 SQL Server Magazine Community Choice: Best Free Tool, Gold award</li>
+<li>2010 SQL Server Magazine Editors’ Best: Best Free Tool, Bronze award</li>
+<li>2010 SQL Server Magazine Community Choice: Best Free Tool, Gold award</li>
+</ul>
+
+<p>Feel free to <a href="/contact.html">contact</a> me if you have any questions.</p>
+
+</main> <!-- main -->
+
+</div> <!-- content -->
+
+<!--#include virtual="includes/footer.html" -->
+
+</body>
+
+</html>

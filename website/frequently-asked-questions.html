@@ -1,0 +1,367 @@
+<!--#include virtual="includes/doctype.html" -->
+
+<html lang="en">
+
+<head>
+
+<title>SQL Server Maintenance Solution Frequently Asked Questions</title>
+
+<!--#include virtual="includes/styles.html" -->
+
+<!--#include virtual="includes/http-equiv.html" -->
+
+<meta name="Description" content="Frequently Asked Questions about the SQL Server Maintenance Solution">
+
+<!--#include virtual="includes/robots.html" -->
+
+</head>
+
+<body>
+
+<!--#include virtual="includes/header.html" -->
+
+<div id="content">
+
+<!--#include virtual="includes/menu.html" -->
+
+<main class="main" id="main">
+
+<h1>Frequently Asked Questions</h1>
+
+<h2>Getting Started</h2>
+
+<h3>How do I get started with the SQL Server Maintenance Solution?</h3>
+<p>Getting started with the SQL Server Maintenance Solution is easy. Follow these steps:</p>
+<ol>
+<li>Download <a href="/scripts/MaintenanceSolution.sql" rel="nofollow">MaintenanceSolution.sql</a>.</li>
+<li>In the script, find this line:<pre class="sql">DECLARE @BackupDirectory nvarchar(max)     = NULL</pre>and replace NULL with the path to your backup directory.</li>
+<li>In the script, find this line:<pre class="sql">DECLARE @CleanupTime int                   = NULL</pre>and replace NULL with your cleanup time. The cleanup time is the number of hours after which the backup files are deleted.</li>
+<li>Execute MaintenanceSolution.sql. This script creates all the objects and jobs that you need.</li>
+<li>Go into [SQL Server Agent] / [Jobs] and start the jobs that have been created. Verify that these jobs are completing successfully. Verify that the backup files are being created. Check the output files in the error log directory.</li>
+<li>Schedule the jobs.</li>
+</ol>
+
+<h3>Do the objects need to be created in the master database?</h3>
+<p>The objects can be created in any database: master, msdb, or a utility database for database administrative scripts. It should be a standalone database. That is, a database that is not in an availability group or mirrored.</p>
+
+<p>You need to change this line of code in <a href="/scripts/MaintenanceSolution.sql" rel="nofollow">MaintenanceSolution.sql</a>:</p>
+
+<pre class="sql">USE [master]</pre>
+
+<p>to point to the database in which the objects will be created. The jobs will automatically be configured to run against this database.</p>
+
+<h3>Which versions of SQL Server are supported?</h3>
+<p>The SQL Server Maintenance Solution is supported on SQL Server 2017, SQL Server 2019, SQL Server 2022, SQL Server 2025, Azure SQL Database, and Azure SQL Managed Instance.</p>
+
+<h3>Do you have a version of the SQL Server Maintenance Solution that runs on older versions of SQL Server?</h3>
+<p>You can download the last version of the SQL Server Maintenance Solution that runs on older SQL Server versions: <a href="/downloads-sql-server-2005.html">SQL Server 2005</a> | <a href="/downloads-sql-server-2008-2016.html">SQL Server 2008 to 2016</a></p>
+
+<h3>Which editions of SQL Server are supported?</h3>
+<p>The SQL Server Maintenance Solution is supported on all editions of SQL Server.</p>
+
+<h3>Is any compatibility level required?</h3>
+<p>The SQL Server Maintenance Solution is supported on any compatibility level.</p>
+
+<h3>How can I check which version is installed?</h3>
+<p>There is a version timestamp in the header of the stored procedures.</p>
+
+<pre class="sql">  ----------------------------------------------------------------------------------------------------
+  --// Source:  https://ola.hallengren.com                                                        //--
+  --// License: https://ola.hallengren.com/license.html                                           //--
+  --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
+  --// Version: 2018-06-24 15:24:40                                                               //--
+  ----------------------------------------------------------------------------------------------------</pre>
+
+<p><a href="/scripts/misc/VersionCheck.sql" rel="nofollow">Here</a> is a script that you can use to check it for all of the stored procedures.</p>
+
+<h3>How do I get started with the SQL Server Maintenance Solution on SQL Server Express?</h3>
+<p>SQL Server Express has no SQL Server Agent. Therefore, the execution of the stored procedures must be scheduled by using cmd files and Windows Scheduled Tasks. Follow these steps:</p>
+<ol>
+<li>Download <a href="/scripts/MaintenanceSolution.sql" rel="nofollow">MaintenanceSolution.sql</a>.</li>
+<li>Execute MaintenanceSolution.sql. This script creates the stored procedures that you need.</li>
+<li>Create cmd files to execute the stored procedures; for example:
+<pre class="sql">sqlcmd -E -S .\SQLEXPRESS -d master -Q "EXECUTE dbo.DatabaseBackup @Databases = 'USER_DATABASES', @Directory = N'C:\Backup', @BackupType = 'FULL'" -b -o C:\Log\DatabaseBackup.txt</pre></li>
+<li>In Windows Scheduled Tasks, create tasks to call the cmd files.</li>
+<li>Schedule the tasks.</li>
+<li>Start the tasks and verify that they are completing successfully.</li>
+</ol>
+
+<h3>I’m getting this informational message when I create the stored procedure DatabaseBackup, DatabaseIntegrityCheck, or IndexOptimize:<br>
+“The module '' depends on the missing object 'dbo.CommandExecute'. The module will still be created; however, it cannot run successfully until the object exists.”<br>What should I do?</h3>
+<p><a href="/sql-server-backup.html">DatabaseBackup</a>, <a href="/sql-server-integrity-check.html">DatabaseIntegrityCheck</a>, and <a href="/sql-server-index-and-statistics-maintenance.html">IndexOptimize</a> use the stored procedure CommandExecute. <a href="/downloads.html">Download</a> this object and create it in the same database.</p>
+<p>You can also use the <a href="/scripts/MaintenanceSolution.sql" rel="nofollow">MaintenanceSolution.sql</a> script, which creates all the objects that you need.</p>
+
+<h3>I’m using an old version of the SQL Server Maintenance Solution. How do I upgrade to the most recent version?</h3>
+<p>To upgrade to the most recent version of the SQL Server Maintenance Solution, follow these steps:</p>
+<ol>
+<li>Download <a href="/scripts/MaintenanceSolution.sql" rel="nofollow">MaintenanceSolution.sql</a>.</li>
+<li>Change this line in the script so as not to create jobs:<pre class="sql">DECLARE @CreateJobs nvarchar(max)          = 'N'</pre></li>
+<li>Execute MaintenanceSolution.sql. The script drops the old versions of the stored procedures and creates new versions.</li>
+<li>Start the jobs and verify that they are completing successfully.</li>
+</ol>
+
+<h2>SQL Server Backup</h2>
+
+<h3>How do I back up to a network share?</h3>
+<ul>
+<li>Verify that the SQL Server and the network share are in the same domain.</li>
+<li>Run the SQL Server service under a domain account.</li>
+<li>Run the SQL Server Agent service under a domain account.</li>
+<li>Grant the SQL Server and SQL Server Agent service accounts full control of the directory and the network share.</li>
+<li>If you are running the job under a proxy account, the proxy must be a domain account. Add the account to the sysadmin server role and grant it full control of the directory and the network share.</li>
+<li>Back up to a UNC path.</li>
+</ul>
+
+<h3>DatabaseBackup is not deleting old backup files. What could the problem be?</h3>
+<ul>
+<li>Verify that the SQL Server and SQL Server Agent service accounts have full control of the backup directory.</li>
+<li>If that directory is a network share, verify that the SQL Server and SQL Server Agent service accounts have full control of the network share.</li>
+<li>If you are using a proxy account, verify that the account is a member of the sysadmin server role and that it has full control of the backup directory and network share.</li>
+<li>Verify that the file is not locked in the file system; for example, backup or antivirus software could be locking the file.</li>
+<li>DatabaseBackup has been designed not to delete transaction log backups that are newer than the most recent full or differential backup. This could explain why transaction log backups are not being deleted.</li>
+</ul>
+
+<h3>How can I delete old backup files from Azure Blob Storage?</h3>
+<p>I have not been able to find a way to delete backup files in Azure Blob Storage from a T-SQL stored procedure. Because of that, you cannot use the @CleanupTime parameter when you back up to URL.</p>
+
+<p>You will have to use a PowerShell script to delete old backup files in Azure Blob Storage.</p>
+
+<h3>DatabaseBackup backs up to a directory with the SQL Server instance name, the database name, and the backup type in the directory path. Can I change this behavior?</h3>
+<p><a href="/sql-server-backup.html">DatabaseBackup</a> has been designed to delete backup files only when the backup and verification were successful. Even then, DatabaseBackup deletes only backups of the same instance, database, and type. Therefore, you’re guaranteed to always have the most recent backup on disk. If you remove any of this information from the directory path, you no longer have this guarantee.</p>
+<p>This is because of how xp_delete_file works: xp_delete_file is the extended stored procedure that DatabaseBackup (and the maintenance plans) use to delete backup files. xp_delete_file deletes backup files based on a directory, a file extension, and a modified date.</p>
+
+<h3>DatabaseBackup backs up to a file with the date and time in the filename. Can I change this behavior so that it always backs up to the same filename?</h3>
+<p><a href="/sql-server-backup.html">DatabaseBackup</a> has been designed to delete backup files only when the backup and verification were successful. It backs up to a new filename every time. Therefore, you’re guaranteed to always have the most recent backup on disk. If you back up to the same filename, you no longer have this guarantee.</p>
+
+<h3>How should I configure DatabaseBackup to back up an Availability Group?</h3>
+<p>First you need to decide where you want the backups to be performed: on the primary replica or on the secondary replica. SQL Server has an option called <a href="https://learn.microsoft.com/en-us/sql/database-engine/availability-groups/windows/configure-backup-on-availability-replicas-sql-server">backup preference</a> that you can set on the availability group. By default it is set to Prefer Secondary, but you can change it to Primary if you prefer that.</p>
+<p>Not all backup types are supported on the secondary replica. <a href="https://learn.microsoft.com/en-us/sql/database-engine/availability-groups/windows/active-secondaries-backup-on-secondary-replicas-always-on-availability-groups">Here</a> are the backup types that are supported:</p>
+
+<p>SQL Server 2025</p>
+<ul>
+<li>Full backups (non-copy-only)</li>
+<li>Copy-only full backups</li>
+<li>Differential backups</li>
+<li>Log backups</li>
+</ul>
+
+<p>SQL Server 2022 and earlier</p>
+<ul>
+<li>Copy-only full backups</li>
+<li>Log backups</li>
+</ul>
+
+<p>DatabaseBackup will perform these backups on the preferred replica, using the system function <a href="https://learn.microsoft.com/en-us/sql/relational-databases/system-functions/sys-fn-hadr-backup-is-preferred-replica-transact-sql">sys.fn_hadr_backup_is_preferred_replica</a> to determine which replica that is.</p>
+<p>In SQL Server 2022 and earlier, full backups (non-copy-only) and differential backups are only supported on the primary replica. DatabaseBackup will always perform these types of backups on the primary replica. In SQL Server 2025 and later, these backup types are supported on any replica.</p>
+<p>Here are some different backup strategies that you can use:</p>
+<ul>
+<li>Perform all the backups on the primary replica. With this strategy it works just like with any database. You can perform full (non-copy-only), differential, and log backups. All you need to do is to set the backup preference to Primary for the availability group.<br><br></li>
+<li>Perform all the backups on the secondary replica. With this strategy on SQL Server 2022 and earlier you can only perform copy-only full and log backups (non-copy-only). On SQL Server 2025 and later, you can perform non-copy-only full, differential, and log backups. You need to check that the backup preference is set to Prefer Secondary for the availability group. On SQL Server 2022 and earlier you also need to add @CopyOnly = 'Y' to the full backup jobs, and disable the differential backup jobs.<br><br></li>
+<li>Perform full (non-copy-only) and differential backups on the primary replica, and log backups on the secondary replica. This mixed strategy is only applicable on SQL Server 2022 and earlier, where non-copy-only full and differential backups are not supported on secondary replicas. You need to check that the backup preference is set to Prefer Secondary for the availability group. You don’t need to add any additional parameters to the full, differential, or log backup jobs.</li>
+</ul>
+<p>The jobs should be configured identically and be enabled and scheduled on all the replicas.</p>
+
+<h2>SQL Server Integrity Check</h2>
+
+<h3>How should I configure DatabaseIntegrityCheck to check an Availability Group?</h3>
+<p>By default, DatabaseIntegrityCheck performs the checks on all replicas. This is the best practice, as the primary and secondary replicas have different I/O subsystems.</p>
+<p>Paul Randal <a href="https://www.sqlskills.com/insidercontent/201202/20120220newsletter.pdf">writes about this</a>.</p>
+<p><span class="quote">“The lack of corruptions on the mirror‘s I/O subsystem implies nothing about the health state of the principal‘s I/O subsystem.”</span></p>
+<p>If you need to control which replicas are checked, you can use the parameter @AvailabilityGroupReplicas.</p>
+<p>The jobs should be configured identically and be enabled and scheduled on all the replicas.</p>
+
+<h2>SQL Server Index and Statistics Maintenance</h2>
+
+<h3>How should I configure IndexOptimize for an Availability Group?</h3>
+<p>Indexes can only be rebuilt or reorganized and statistics only updated on the primary replica in an availability group. IndexOptimize has a check for this.</p>
+<p>The jobs should be configured identically and be enabled and scheduled on all the replicas.</p>
+
+<h3>Why are no indexes reorganized or rebuilt when I execute IndexOptimize?</h3>
+<p>The issue might be that the indexes are too small or not fragmented enough.</p>
+<p>By default, <a href="/sql-server-index-and-statistics-maintenance.html">IndexOptimize</a> does not reorganize or rebuild indexes with fewer than 1000 pages. If you want to change this setting, you can use the @MinNumberOfPages parameter.</p>
+<p>By default, <a href="/sql-server-index-and-statistics-maintenance.html">IndexOptimize</a> does not reorganize or rebuild indexes with fragmentation of less than 5 percent. If you want to change this setting, you can use the @FragmentationLevel1 parameter.</p>
+
+<h3>Why are some of my indexes still fragmented, when I just executed IndexOptimize?</h3>
+<p>Small indexes sometimes show a high fragmentation even immediately after they’ve been reorganized or rebuilt. This is because the pages are stored on mixed extents. You can read about this situation in <a href="https://learn.microsoft.com/en-us/sql/relational-databases/indexes/reorganize-and-rebuild-indexes">Books Online</a>:</p>
+<p><span class="quote">“In general, fragmentation on small indexes is often not controllable. The pages of small indexes are stored on mixed extents. Mixed extents are shared by up to eight objects, so the fragmentation in a small index might not be reduced after reorganizing or rebuilding the index.”</span></p>
+<p>In addition, fragmentation on very small tables does not affect performance. Microsoft has a white paper about this:</p>
+<p><span class="quote">“Generally, you should not be concerned with fragmentation levels of indexes with less than 1,000 pages. In the tests, indexes containing more than 10,000 pages realized performance gains, with the biggest gains on indexes with significantly more pages (greater than 50,000 pages).”</span></p>
+<p>By default, <a href="/sql-server-index-and-statistics-maintenance.html">IndexOptimize</a> does not reorganize or rebuild indexes with fewer than 1000 pages. If you want to change this setting, you can use the @MinNumberOfPages parameter.</p>
+<p>Finally, IndexOptimize only works with indexes, not with heaps (index_id=0).</p>
+
+<h3>What should the fragmentation levels be for reorganizing and rebuilding indexes?</h3>
+<p>Microsoft offers some recommendations in <a href="https://learn.microsoft.com/en-us/sql/relational-databases/indexes/reorganize-and-rebuild-indexes">Books Online</a>. The default values in <a href="/sql-server-index-and-statistics-maintenance.html">IndexOptimize</a> are based on these recommendations.</p>
+
+<h3>Is there a script that I can use to check the index fragmentation?</h3>
+<p>Here’s a <a href="/scripts/misc/IndexCheck.sql" rel="nofollow">script that you can use to check the index fragmentation</a>.</p>
+
+<h3>How can I log the commands in IndexOptimize to a table so that I can analyze which indexes are becoming fragmented quickly?</h3>
+<p>You can use the @LogToTable = 'Y' option to log the commands to a table. Then you can use this <a href="/scripts/misc/CommandLogSelect.sql" rel="nofollow">script to analyze the data</a>.</p>
+
+<h3>The transaction log is growing very large when I run the IndexOptimize job. What should I do?</h3>
+<p>Make sure that the transaction log backup job is running as it should.</p>
+<p>Check that the transaction log has the storage that it needs. You should not shrink the transaction log file. Doing so costs resources to shrink and later to regrow the file.</p>
+
+<h2>Job Execution</h2>
+
+<h3>Can I change the default parameter values for the stored procedures to suit our environment?</h3>
+<p>I recommend that you do not change the default parameter values for the stored procedures. Doing so makes it more difficult for you to upgrade to new versions of the stored procedures. Instead, I recommend that you pass your preferred values as parameters to the stored procedures in the jobs.</p>
+
+<h3>Should I pass the parameters to the stored procedures by name or by position?</h3>
+<p>I recommend that you pass the parameters to the stored procedures by name. I will always keep the names of the parameters the same in future versions of the stored procedures.</p>
+
+<h3>One of my jobs failed. I have checked View History, but I can’t see the reason for the failure.</h3>
+<p>View History shows only a small part of the output from the stored procedure—and it isn’t always the part where the error is. Therefore, you need to check the output files, which are in the same directory as the SQL Server error logs.</p>
+<p>If you haven’t configured output files, you can use the <a href="/scripts/MaintenanceSolution.sql" rel="nofollow">MaintenanceSolution.sql</a> script to create the jobs. The output files will be configured for you.</p>
+
+<h3>What is the purpose of using SQL Server Agent tokens?</h3>
+<p>Using SQL Server Agent <a href="https://learn.microsoft.com/en-us/ssms/agent/use-tokens-in-job-steps">tokens</a> for job name, step ID, date, and time in the output filenames ensures that those filenames are unique.</p>
+<p>Using a SQL Server Agent <a href="https://learn.microsoft.com/en-us/ssms/agent/use-tokens-in-job-steps">token</a> for the log directory in the output file path ensures that you can use the jobs in a multiserver environment.</p>
+<p>You can use the <a href="/scripts/MaintenanceSolution.sql" rel="nofollow">MaintenanceSolution.sql</a> script to create the jobs. Then the output files with tokens will be configured for you.</p>
+
+<h3>I have a job with multiple steps. How can I configure the job to run all steps and report failure if any steps fail?</h3>
+<p>Unfortunately, this task is not as easy as it might seem. If you want to run all steps, you must configure all but the last step to [Go to the next step] on success and on failure, in case a step fails. The last step must be configured to [Quit the job reporting success] on success and [Quit the job reporting failure] on failure. The problem is that in this scenario, the job reports success whenever the last step is successful, even if one or more of the previous steps failed.</p>
+<p>As a workaround, you could add a <a href="/scripts/misc/JobCheck.sql" rel="nofollow">step</a> at the end of the job to determine whether any previous steps failed.</p>
+
+<h3>I want to receive an email notification when a job fails. How can I achieve this?</h3>
+<p>SQL Server Agent has built-in support for sending email when a job fails. You can read about <a href="https://learn.microsoft.com/en-us/sql/relational-databases/database-mail/configure-sql-server-agent-mail-to-use-database-mail">SQL Server Agent Mail</a> in Books Online.</p>
+
+<h3>Can I schedule the execution of the stored procedures by using a job scheduler other than SQL Server Agent?</h3>
+<p>You can schedule the execution of the stored procedures by using any job scheduler.</p>
+
+<h2>Scheduling</h2>
+
+<h3>How should I schedule jobs?</h3>
+<p>The answer depends on your maintenance window, the size of your databases, the maximum data loss you can tolerate, and many other factors. Here are some guidelines that you can start with, but you will need to adjust these to your environment.</p>
+<p>User databases:</p>
+<ul>
+<li>Full backup one day per week</li>
+<li>Differential backup all other days of the week</li>
+<li>Transaction log backup every hour</li>
+<li>Integrity check one day per week</li>
+<li>Index maintenance one day per week</li>
+</ul>
+<p>System databases:</p>
+<ul>
+<li>Full backup every day</li>
+<li>Integrity check one day per week</li>
+</ul>
+<p>I recommend that you run a full backup after the index maintenance. The following differential backups will then be small. I also recommend that you perform the full backup after the integrity check. Then you know that the integrity of the backup is okay.</p>
+<p>Cleanup:</p>
+<ul>
+<li>sp_delete_backuphistory one day per week</li>
+<li>sp_purge_jobhistory one day per week</li>
+<li>CommandLog cleanup one day per week</li>
+<li>Output file cleanup one day per week</li>
+</ul>
+
+<h2>Logging</h2>
+
+<h3>I’m using the option to log to a table. Should I still log to output files?</h3>
+<p>You should always log to output files, which ensure that you have complete information in case of an error.</p>
+<p>You can use the <a href="/scripts/MaintenanceSolution.sql" rel="nofollow">MaintenanceSolution.sql</a> script to create the jobs. The output files will then be configured for you.</p>
+
+<h3>I’m using the option to log to a table. If there is an error in the BACKUP DATABASE command, then only one error is logged to the table, even though the command outputs two errors. Why is this?</h3>
+<p>Some commands in SQL Server output <a href="https://learn.microsoft.com/en-us/archive/blogs/sqlprogrammability/server-side-error-handling-part-2-errors-and-error-messages">two errors</a>. Unfortunately, you can capture only the last error.</p>
+<p>You should always log to output files, which ensure that you have complete information in case of an error.</p>
+<p>You can use the <a href="/scripts/MaintenanceSolution.sql" rel="nofollow">MaintenanceSolution.sql</a> script to create the jobs. The output files will then be configured for you.</p>
+
+<h3>I’m using the option to log to a table. If there is an error in the BACKUP DATABASE command, then the error number is logged, but not the error message. Why?</h3>
+<p>To capture an error message in SQL Server, you need to use TRY...CATCH and the ERROR_MESSAGE() function. Unfortunately, TRY...CATCH does not work well with the BACKUP DATABASE command, which outputs <a href="https://learn.microsoft.com/en-us/archive/blogs/sqlprogrammability/server-side-error-handling-part-2-errors-and-error-messages">two errors</a> (you can capture only the final one). To ensure that all error information is being output, I do not use TRY...CATCH for the BACKUP DATABASE command in DatabaseBackup. Therefore, the error message is not logged to the table.</p>
+<p>You should always log to output files, which ensure that you have complete information in case of an error.</p>
+<p>You can use the <a href="/scripts/MaintenanceSolution.sql" rel="nofollow">MaintenanceSolution.sql</a> script to create the jobs. The output files will then be configured for you.</p>
+
+<h2>Security</h2>
+
+<h3>Does the SQL Server Maintenance Solution use xp_cmdshell?</h3>
+<p>The SQL Server Maintenance Solution does not use xp_cmdshell.</p>
+
+<h3>Which permissions are needed for the SQL Server Maintenance Solution to work?</h3>
+<p>If you are using SQL Server Agent, the jobs run under the SQL Server Agent service account that is a member of the sysadmin server role. If you are using a proxy account, I recommend that the account be a member of the sysadmin server role.</p>
+<p>If you are using another scheduler, I recommend that the scheduler run under an account that is a member of the sysadmin server role.</p>
+<p>If you need to have users execute the stored procedures ad hoc against specific databases, these permissions are needed:</p>
+<ul>
+<li><a href="/sql-server-backup.html">DatabaseBackup</a>: sysadmin</li>
+<li><a href="/sql-server-integrity-check.html">DatabaseIntegrityCheck</a>: EXECUTE on dbo.DatabaseIntegrityCheck, VIEW DEFINITION on dbo.CommandExecute, VIEW DEFINITION on dbo.CommandLog, VIEW SERVER STATE, db_owner on all target databases</li>
+<li><a href="/sql-server-index-and-statistics-maintenance.html">IndexOptimize</a>: EXECUTE on dbo.IndexOptimize, VIEW DEFINITION on dbo.CommandExecute, VIEW DEFINITION on dbo.CommandLog, VIEW SERVER STATE, db_owner on all target databases</li>
+</ul>
+
+<h2>Deployment</h2>
+
+<h3>I have a very large SQL Server environment. How can I deploy the SQL Server Maintenance Solution across all my servers?</h3>
+<p>In SQL Server Management Studio, you can execute scripts against multiple servers in parallel. This is an easy way to deploy the SQL Server Maintenance Solution across all your servers. You can also use a <a href="https://learn.microsoft.com/en-us/sql/relational-databases/administer-multiple-servers-using-central-management-servers">Central Management Server</a> to make a central list of your servers.</p>
+
+<p>To verify that you have the same version of the SQL Server Maintenance Solution on all your servers, you can check the version timestamps and checksums. <a href="/scripts/misc/VersionCheck.sql" rel="nofollow">Here</a> is a script that you can use.</p>
+
+<h2>Uninstall</h2>
+
+<h3>How do I uninstall the SQL Server Maintenance Solution?</h3>
+<p>Here is a <a href="/scripts/misc/Uninstall.sql" rel="nofollow">script that you can use to uninstall the SQL Server Maintenance Solution</a>.</p>
+
+<h2>Cleanup</h2>
+
+<h3>What do sp_delete_backuphistory and sp_purge_jobhistory do?</h3>
+<p>You can read about <a href="https://learn.microsoft.com/en-us/sql/relational-databases/system-stored-procedures/sp-delete-backuphistory-transact-sql">sp_delete_backuphistory</a> and <a href="https://learn.microsoft.com/en-us/sql/relational-databases/system-stored-procedures/sp-purge-jobhistory-transact-sql">sp_purge_jobhistory</a> in Books Online.</p>
+
+<h2>High Availability</h2>
+
+<h3>Does the SQL Server Maintenance Solution support Always On Availability Groups?</h3>
+<p>The SQL Server Maintenance Solution supports <a href="https://learn.microsoft.com/en-us/sql/database-engine/availability-groups/windows/overview-of-always-on-availability-groups-sql-server">Always On Availability Groups</a>.</p>
+<p>Copy-only full backups and transaction log backups are performed on the preferred replica. Full backups (non-copy-only) and differential backups are performed on the primary replica.</p>
+<p>Integrity checks are performed on all replicas. Index and statistics maintenance is performed on the primary replica.</p>
+
+<p>You can select availability groups using the @AvailabilityGroups parameter.</p>
+
+<h3>Does the SQL Server Maintenance Solution support database mirroring?</h3>
+<p>The SQL Server Maintenance Solution supports <a href="https://learn.microsoft.com/en-us/sql/database-engine/database-mirroring/database-mirroring-sql-server">database mirroring</a>. Backup, integrity check, and index and statistics maintenance are performed on the principal database.</p>
+
+<h3>Does the SQL Server Maintenance Solution support log shipping?</h3>
+<p>The SQL Server Maintenance Solution supports <a href="https://learn.microsoft.com/en-us/sql/database-engine/log-shipping/about-log-shipping-sql-server">log shipping</a>. Full and differential backup, integrity check, and index and statistics maintenance are performed on the primary database. Transaction log backups are not performed on databases that are involved in log shipping.</p>
+
+<h3>Does the SQL Server Maintenance Solution support failover clustering?</h3>
+<p>The SQL Server Maintenance Solution supports <a href="https://learn.microsoft.com/en-us/sql/sql-server/failover-clusters/windows/always-on-failover-cluster-instances-sql-server">failover clustering</a>.</p>
+
+<h2>Cloud</h2>
+
+<h3>Is the SQL Server Maintenance Solution supported on Azure Virtual Machines?</h3>
+<p>The SQL Server Maintenance Solution is supported on <a href="https://learn.microsoft.com/en-us/azure/virtual-machines/overview">Azure Virtual Machines</a>.</p>
+
+<h3>Is the SQL Server Maintenance Solution supported on Amazon EC2?</h3>
+<p>The SQL Server Maintenance Solution is supported on <a href="https://aws.amazon.com/ec2/">Amazon EC2</a>.</p>
+
+<h3>Is the SQL Server Maintenance Solution supported on Amazon RDS for SQL Server?</h3>
+<p>The integrity check and the index and statistics maintenance parts of the SQL Server Maintenance Solution are supported on <a href="https://aws.amazon.com/rds/sqlserver/">Amazon RDS for SQL Server</a>. Backup is performed by the automated backup feature of Amazon RDS.</p>
+
+<h3>Is the SQL Server Maintenance Solution supported on Azure SQL Database?</h3>
+<p>The integrity check and the index and statistics maintenance parts of the SQL Server Maintenance Solution are supported on <a href="https://learn.microsoft.com/en-us/azure/azure-sql/">Azure SQL Database</a>. Backup is performed by the automated backup feature of Azure SQL Database.</p>
+<p>You cannot use MaintenanceSolution.sql on Azure SQL Database. You need to <a href="/downloads.html">download</a> the objects as separate scripts.</p>
+
+<h3>Is the SQL Server Maintenance Solution supported on Azure SQL Managed Instance?</h3>
+<p>The SQL Server Maintenance Solution is supported on <a href="https://learn.microsoft.com/en-us/azure/azure-sql/managed-instance/sql-managed-instance-paas-overview">Azure SQL Managed Instance</a>.</p>
+
+<h3>Does the SQL Server Maintenance Solution support backup to Azure Blob Storage?</h3>
+<p>The SQL Server Maintenance Solution supports backup to <a href="https://learn.microsoft.com/en-us/sql/relational-databases/backup-restore/sql-server-backup-and-restore-with-microsoft-azure-blob-storage-service">Azure Blob Storage</a>.</p>
+
+<h2>General Questions</h2>
+
+<h3>Isn’t it easier just to use the SQL Server maintenance plans?</h3>
+<p>The SQL Server maintenance plans are good in some cases but don’t always provide what you need. The SQL Server Maintenance Solution is reliable, easily deployable, has extensive logging, and has the features that are often needed in an enterprise environment.</p>
+
+<h3>How much does the SQL Server Maintenance Solution cost?</h3>
+<p>The SQL Server Maintenance Solution is free. You can read the <a href="/license.html">license</a>.</p>
+
+<h3>Is the SQL Server Maintenance Solution available on GitHub?</h3>
+<p>The SQL Server Maintenance Solution is available on <a href="https://github.com/olahallengren/sql-server-maintenance-solution">GitHub</a>.</p>
+
+<h3>How can I be alerted about updates to the SQL Server Maintenance Solution?</h3>
+<p>You can sign up for the <a href="/newsletter.html">newsletter</a> to be alerted about updates to the SQL Server Maintenance Solution.</p>
+
+</main> <!-- main -->
+
+</div> <!-- content -->
+
+<!--#include virtual="includes/footer.html" -->
+
+</body>
+
+</html>

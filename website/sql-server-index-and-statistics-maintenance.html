@@ -1,0 +1,654 @@
+<!--#include virtual="includes/doctype.html" -->
+
+<html lang="en">
+
+<head>
+
+<title>SQL Server Index and Statistics Maintenance</title>
+
+<!--#include virtual="includes/styles.html" -->
+
+<!--#include virtual="includes/http-equiv.html" -->
+
+<meta name="Description" content="SQL Server Maintenance Solution for running index and statistics maintenance in SQL Server 2017, 2019, 2022, and 2025">
+
+<!--#include virtual="includes/robots.html" -->
+
+</head>
+
+<body>
+
+<!--#include virtual="includes/header.html" -->
+
+<div id="content">
+
+<!--#include virtual="includes/menu.html" -->
+
+<main class="main" id="main">
+
+<h1>SQL Server Index and Statistics Maintenance</h1>
+
+<p>IndexOptimize is the SQL Server Maintenance Solution’s stored procedure for rebuilding and reorganizing indexes and updating statistics.</p>
+
+<h2 id="Download">Download</h2>
+
+<!--#include virtual="includes/download.html" -->
+
+<p>You can also <a href="/downloads.html">download</a> the objects as separate scripts. The SQL Server Maintenance Solution is available on <a href="https://github.com/olahallengren/sql-server-maintenance-solution">GitHub</a>.</p>
+
+<!--#include virtual="includes/license.html" -->
+
+<h2 id="Parameters">Parameters</h2>
+
+<!--#include virtual="includes/databases.html" -->
+
+<h3 id="FragmentationLow">FragmentationLow</h3>
+<p>Specify index maintenance operations to be performed on a low-fragmented index.</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>INDEX_REBUILD_ONLINE</td>
+<td>Rebuild index online.</td>
+</tr>
+<tr>
+<td>INDEX_REBUILD_OFFLINE</td>
+<td>Rebuild index offline.</td>
+</tr>
+<tr>
+<td>INDEX_REORGANIZE</td>
+<td>Reorganize index.</td>
+</tr>
+<tr>
+<td>INDEX_REBUILD_ONLINE,<wbr>INDEX_REBUILD_OFFLINE</td>
+<td>Rebuild index online. Rebuild index offline if online rebuilding is not supported on an index.</td>
+</tr>
+<tr>
+<td>INDEX_REBUILD_ONLINE,<wbr>INDEX_REORGANIZE</td>
+<td>Rebuild index online. Reorganize index if online rebuilding is not supported on an index.</td>
+</tr>
+<tr>
+<td>INDEX_REORGANIZE,<wbr>INDEX_REBUILD_ONLINE,<wbr>INDEX_REBUILD_OFFLINE</td>
+<td>Reorganize index. Rebuild index online if reorganizing is not supported on an index. Rebuild index offline if reorganizing and online rebuilding are not supported on an index.</td>
+</tr>
+<tr>
+<td>NULL</td>
+<td>Do not perform index maintenance. This is the default for a low-fragmented index.</td>
+</tr>
+</table>
+<p>An online index rebuild or an index reorganization is not always possible. Because of this, you can specify multiple index-maintenance operations for each fragmentation group. These operations are prioritized from left to right: If the first operation is supported for the index, then that operation is used; if the first operation is not supported, then the second operation is used (if supported), and so on. If none of the specified operations are supported for an index, then that index is not maintained.</p>
+<p>IndexOptimize uses the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/alter-index-transact-sql">ALTER INDEX</a> command: REBUILD WITH (ONLINE = ON) to rebuild indexes online, REBUILD WITH (ONLINE = OFF) to rebuild indexes offline, and REORGANIZE to reorganize indexes.</p>
+
+<h3 id="FragmentationMedium">FragmentationMedium</h3>
+<p>Specify index maintenance operations to be performed on a medium-fragmented index.</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>INDEX_REBUILD_ONLINE</td>
+<td>Rebuild index online.</td>
+</tr>
+<tr>
+<td>INDEX_REBUILD_OFFLINE</td>
+<td>Rebuild index offline.</td>
+</tr>
+<tr>
+<td>INDEX_REORGANIZE</td>
+<td>Reorganize index.</td>
+</tr>
+<tr>
+<td>INDEX_REBUILD_ONLINE,<wbr>INDEX_REBUILD_OFFLINE</td>
+<td>Rebuild index online. Rebuild index offline if online rebuilding is not supported on an index.</td>
+</tr>
+<tr>
+<td>INDEX_REBUILD_ONLINE,<wbr>INDEX_REORGANIZE</td>
+<td>Rebuild index online. Reorganize index if online rebuilding is not supported on an index.</td>
+</tr>
+<tr>
+<td>INDEX_REORGANIZE,<wbr>INDEX_REBUILD_ONLINE,<wbr>INDEX_REBUILD_OFFLINE</td>
+<td>Reorganize index. Rebuild index online if reorganizing is not supported on an index. Rebuild index offline if reorganizing and online rebuilding are not supported on an index. This is the default for a medium-fragmented index.</td>
+</tr>
+<tr>
+<td>NULL</td>
+<td>Do not perform index maintenance.</td>
+</tr>
+</table>
+<p>An online index rebuild or an index reorganization is not always possible. Because of this, you can specify multiple index-maintenance operations for each fragmentation group. These operations are prioritized from left to right: If the first operation is supported for the index, then that operation is used; if the first operation is not supported, then the second operation is used (if supported), and so on. If none of the specified operations are supported for an index, then that index is not maintained.</p>
+<p>IndexOptimize uses the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/alter-index-transact-sql">ALTER INDEX</a> command: REBUILD WITH (ONLINE = ON) to rebuild indexes online, REBUILD WITH (ONLINE = OFF) to rebuild indexes offline, and REORGANIZE to reorganize indexes.</p>
+
+<h3 id="FragmentationHigh">FragmentationHigh</h3>
+<p>Specify index maintenance operations to be performed on a high-fragmented index.</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>INDEX_REBUILD_ONLINE</td>
+<td>Rebuild index online.</td>
+</tr>
+<tr>
+<td>INDEX_REBUILD_OFFLINE</td>
+<td>Rebuild index offline.</td>
+</tr>
+<tr>
+<td>INDEX_REORGANIZE</td>
+<td>Reorganize index.</td>
+</tr>
+<tr>
+<td>INDEX_REBUILD_ONLINE,<wbr>INDEX_REBUILD_OFFLINE</td>
+<td>Rebuild index online. Rebuild index offline if online rebuilding is not supported on an index.<br>This is the default for a high-fragmented index.</td>
+</tr>
+<tr>
+<td>INDEX_REBUILD_ONLINE,<wbr>INDEX_REORGANIZE</td>
+<td>Rebuild index online. Reorganize index if online rebuilding is not supported on an index.</td>
+</tr>
+<tr>
+<td>INDEX_REORGANIZE,<wbr>INDEX_REBUILD_ONLINE,<wbr>INDEX_REBUILD_OFFLINE</td>
+<td>Reorganize index. Rebuild index online if reorganizing is not supported on an index. Rebuild index offline if reorganizing and online rebuilding are not supported on an index.
+</td>
+</tr>
+<tr>
+<td>NULL</td>
+<td>Do not perform index maintenance.</td>
+</tr>
+</table>
+<p>An online index rebuild or an index reorganization is not always possible. Because of this, you can specify multiple index-maintenance operations for each fragmentation group. These operations are prioritized from left to right: If the first operation is supported for the index, then that operation is used; if the first operation is not supported, then the second operation is used (if supported), and so on. If none of the specified operations are supported for an index, then that index is not maintained.</p>
+<p>IndexOptimize uses the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/alter-index-transact-sql">ALTER INDEX</a> command: REBUILD WITH (ONLINE = ON) to rebuild indexes online, REBUILD WITH (ONLINE = OFF) to rebuild indexes offline, and REORGANIZE to reorganize indexes.</p>
+
+<h3 id="FragmentationLevel1">FragmentationLevel1</h3>
+<p>Set the lower limit, as a percentage, for medium fragmentation. The default is 5 percent. This is based on Microsoft’s recommendation in <a href="https://learn.microsoft.com/en-us/sql/relational-databases/indexes/reorganize-and-rebuild-indexes">Books Online</a>.</p>
+<p>IndexOptimize checks avg_fragmentation_in_percent in <a href="https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-objects/sys-dm-db-index-physical-stats-transact-sql">sys.dm_db_index_physical_stats</a> to determine the fragmentation.</p>
+
+<h3 id="FragmentationLevel2">FragmentationLevel2</h3>
+<p>Set the lower limit, as a percentage, for high fragmentation. The default is 30 percent. This is based on Microsoft’s recommendation in <a href="https://learn.microsoft.com/en-us/sql/relational-databases/indexes/reorganize-and-rebuild-indexes">Books Online</a>.</p>
+<p>IndexOptimize checks avg_fragmentation_in_percent in <a href="https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-objects/sys-dm-db-index-physical-stats-transact-sql">sys.dm_db_index_physical_stats</a> to determine the fragmentation.</p>
+
+<h3 id="MinNumberOfPages">MinNumberOfPages</h3>
+<p>Set a size, in pages; indexes with a smaller number of pages are skipped for index maintenance. The default is 1000 pages. This is based on Microsoft’s recommendation.</p>
+<p>IndexOptimize checks page_count in <a href="https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-objects/sys-dm-db-index-physical-stats-transact-sql">sys.dm_db_index_physical_stats</a> to determine the size of the index.</p>
+
+<h3 id="MaxNumberOfPages">MaxNumberOfPages</h3>
+<p>Set a size, in pages; indexes with a greater number of pages are skipped for index maintenance. The default is no limitation.</p>
+<p>IndexOptimize checks page_count in <a href="https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-objects/sys-dm-db-index-physical-stats-transact-sql">sys.dm_db_index_physical_stats</a> to determine the size of the index.</p>
+
+<h3 id="SortInTempdb">SortInTempdb</h3>
+<p>Use tempdb for sort operations when rebuilding indexes.</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>Y</td>
+<td>Use tempdb for sort operations when rebuilding indexes.</td>
+</tr>
+<tr>
+<td>N</td>
+<td>Do not use tempdb for sort operations when rebuilding indexes. This is the default.</td>
+</tr>
+</table>
+<p>The SortInTempdb option in IndexOptimize uses the SORT_IN_TEMPDB option in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/alter-index-transact-sql">ALTER INDEX</a> command.</p>
+
+<h3 id="MaxDOP">MaxDOP</h3>
+<p>Specify the number of CPUs to use when rebuilding indexes. If this number is not specified, the global maximum degree of parallelism is used.</p>
+<p>The MaxDOP option in IndexOptimize uses the MAXDOP option in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/alter-index-transact-sql">ALTER INDEX</a> command.</p>
+
+<h3 id="FillFactor">FillFactor</h3>
+<p>Indicate, as a percentage, how full the pages should be made when rebuilding indexes. If a percentage is not specified, the fill factor in <a href="https://learn.microsoft.com/en-us/sql/relational-databases/system-catalog-views/sys-indexes-transact-sql">sys.indexes</a> is used.</p>
+<p>The FillFactor option in IndexOptimize uses the FILLFACTOR option in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/alter-index-transact-sql">ALTER INDEX</a> command.</p>
+
+<h3 id="PadIndex">PadIndex</h3>
+<p>Apply the percentage of free space that the fill factor specifies to the intermediate-level pages of the index.</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>Y</td>
+<td>Apply the percentage of free space that the fill factor specifies to the intermediate-level pages of the index.</td>
+</tr>
+<tr>
+<td>N</td>
+<td>The intermediate-level pages of the index are filled to near capacity.</td>
+</tr>
+<tr>
+<td>NULL</td>
+<td>Leave the pad index setting unchanged. This is the default.</td>
+</tr>
+</table>
+<p>The PadIndex option in IndexOptimize uses the PAD_INDEX option in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/alter-index-transact-sql">ALTER INDEX</a> command.</p>
+
+<h3 id="DataCompression">DataCompression</h3>
+<p>Set the data compression type that is applied when rebuilding indexes.</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>NONE</td>
+<td>Rebuild the index without data compression, removing any existing compression.</td>
+</tr>
+<tr>
+<td>ROW</td>
+<td>Rebuild the index with row compression.</td>
+</tr>
+<tr>
+<td>PAGE</td>
+<td>Rebuild the index with page compression.</td>
+</tr>
+<tr>
+<td>NULL</td>
+<td>Leave the existing data compression setting unchanged. This is the default.</td>
+</tr>
+</table>
+<p>The DataCompression option in IndexOptimize uses the DATA_COMPRESSION option in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/alter-index-transact-sql">ALTER INDEX</a> command.</p>
+
+<h3 id="WaitAtLowPriorityMaxDuration">WaitAtLowPriorityMaxDuration</h3>
+<p>The time, in minutes, that an online index rebuild operation will wait for low-priority locks.</p>
+<p>The WaitAtLowPriorityMaxDuration option in IndexOptimize uses the WAIT_AT_LOW_PRIORITY and MAX_DURATION options in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/alter-index-transact-sql">ALTER INDEX</a> command.</p>
+
+<h3 id="WaitAtLowPriorityAbortAfterWait">WaitAtLowPriorityAbortAfterWait</h3>
+<p>The action that will be performed after an online index rebuild operation has been waiting for low-priority locks.</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>NONE</td>
+<td>Continue waiting for locks with normal priority.</td>
+</tr>
+<tr>
+<td>SELF</td>
+<td>Abort the online index rebuild operation.</td>
+</tr>
+<tr>
+<td>BLOCKERS</td>
+<td>Kill user transactions that block the online index rebuild operation.</td>
+</tr>
+</table>
+<p>The WaitAtLowPriorityAbortAfterWait option in IndexOptimize uses the WAIT_AT_LOW_PRIORITY and ABORT_AFTER_WAIT options in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/alter-index-transact-sql">ALTER INDEX</a> command.</p>
+
+<h3 id="Resumable">Resumable</h3>
+<p>Specify whether an online index operation is resumable.</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>Y</td>
+<td>Index operation is resumable.</td>
+</tr>
+<tr>
+<td>N</td>
+<td>Index operation is not resumable. This is the default.</td>
+</tr>
+</table>
+<p>The Resumable option in IndexOptimize uses the RESUMABLE option in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/alter-index-transact-sql">ALTER INDEX</a> command.</p>
+
+<h3 id="LOBCompaction">LOBCompaction</h3>
+<p>Compact pages that contain large object (LOB) columns when reorganizing indexes.</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>Y</td>
+<td>Compact pages that contain LOB columns when reorganizing indexes. This is the default.</td>
+</tr>
+<tr>
+<td>N</td>
+<td>Do not compact pages that contain LOB columns when reorganizing indexes.</td>
+</tr>
+</table>
+<p>The LOBCompaction option in IndexOptimize uses the LOB_COMPACTION option in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/alter-index-transact-sql">ALTER INDEX</a> command.</p>
+
+<h3 id="UpdateStatistics">UpdateStatistics</h3>
+<p>Update statistics.</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>ALL</td>
+<td>Update index and column statistics.</td>
+</tr>
+<tr>
+<td>INDEX</td>
+<td>Update index statistics.</td>
+</tr>
+<tr>
+<td>COLUMNS</td>
+<td>Update column statistics.</td>
+</tr>
+<tr>
+<td>NULL</td>
+<td>Do not perform statistics maintenance. This is the default.</td>
+</tr>
+</table>
+<p>IndexOptimize uses the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/update-statistics-transact-sql">UPDATE STATISTICS</a> command to update statistics.</p>
+
+<h3 id="OnlyModifiedStatistics">OnlyModifiedStatistics</h3>
+<p>Update statistics only if any rows have been modified since the most recent statistics update.</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>Y</td>
+<td>Update statistics only if any rows have been modified since the most recent statistics update.</td>
+</tr>
+<tr>
+<td>N</td>
+<td>Update statistics regardless of whether any rows have been modified. This is the default.</td>
+</tr>
+</table>
+<p>IndexOptimize checks modification_counter in <a href="https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-objects/sys-dm-db-stats-properties-transact-sql">sys.dm_db_stats_properties</a>. For incremental statistics it checks modification_counter in <a href="https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-objects/sys-dm-db-incremental-stats-properties-transact-sql">sys.dm_db_incremental_stats_properties</a>.</p>
+
+<h3 id="StatisticsModificationLevel">StatisticsModificationLevel</h3>
+<p>Specify a percentage of modified rows for when the statistics should be updated. Statistics will also be updated when the number of modified rows has reached a decreasing, dynamic threshold, SQRT(number of rows * 1000).</p>
+<p>IndexOptimize checks the columns modification_counter and rows in <a href="https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-objects/sys-dm-db-stats-properties-transact-sql">sys.dm_db_stats_properties</a>. For incremental statistics it checks the columns modification_counter and rows in <a href="https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-objects/sys-dm-db-incremental-stats-properties-transact-sql">sys.dm_db_incremental_stats_properties</a>.</p>
+
+<h3 id="StatisticsSample">StatisticsSample</h3>
+<p>Indicate, as a percentage, how much of a table is gathered when updating statistics. A value of 100 is equivalent to a full scan. If no value is specified, then SQL Server automatically computes the required sample.</p>
+<p>The StatisticsSample option in IndexOptimize uses the SAMPLE and FULLSCAN options in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/update-statistics-transact-sql">UPDATE STATISTICS</a> command.</p>
+
+<h3 id="StatisticsPersistSample">StatisticsPersistSample</h3>
+<p>Specify whether the sampling percentage is persisted for subsequent statistics updates.</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>Y</td>
+<td>Persist the sampling percentage.</td>
+</tr>
+<tr>
+<td>N</td>
+<td>Remove any existing sampling persistence.</td>
+</tr>
+<tr>
+<td>NULL</td>
+<td>Leave the existing persistence setting unchanged. This is the default.</td>
+</tr>
+</table>
+<p>The StatisticsPersistSample option in IndexOptimize uses the PERSIST_SAMPLE_PERCENT option in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/update-statistics-transact-sql">UPDATE STATISTICS</a> command.</p>
+<p>StatisticsPersistSample can only be used together with StatisticsSample.</p>
+
+<h3 id="StatisticsResample">StatisticsResample</h3>
+<p>Update statistics with the most recent sample.</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>Y</td>
+<td>Update statistics with the most recent sample.</td>
+</tr>
+<tr>
+<td>N</td>
+<td>Let SQL Server automatically compute the required sample. This is the default.</td>
+</tr>
+</table>
+<p>The StatisticsResample option in IndexOptimize uses the RESAMPLE option in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/update-statistics-transact-sql">UPDATE STATISTICS</a> command.</p>
+<p>You cannot combine the options StatisticsSample and StatisticsResample.</p>
+
+<h3 id="PartitionLevel">PartitionLevel</h3>
+<p>Maintain partitioned indexes on the partition level. If this parameter is set to Y, the fragmentation level and page count are checked for each partition. The appropriate index maintenance (reorganize or rebuild) is then performed for each partition.</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>Y</td>
+<td>Maintain partitioned indexes on the partition level. This is the default.</td>
+</tr>
+<tr>
+<td>N</td>
+<td>Maintain partitioned indexes on the index level.</td>
+</tr>
+</table>
+
+<h3 id="MSShippedObjects">MSShippedObjects</h3>
+<p>Maintain indexes and statistics on objects that are created by internal SQL Server components.</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>Y</td>
+<td>Maintain indexes and statistics on objects that are created by internal SQL Server components.</td>
+</tr>
+<tr>
+<td>N</td>
+<td>Do not maintain indexes and statistics on objects that are created by internal SQL Server components. This is the default.</td>
+</tr>
+</table>
+
+<p>IndexOptimize checks is_ms_shipped in <a href="https://learn.microsoft.com/en-us/sql/relational-databases/system-catalog-views/sys-objects-transact-sql">sys.objects</a> to determine whether an object was created by an internal SQL Server component.</p>
+
+<h3 id="Indexes">Indexes</h3>
+<p>Select indexes. If this parameter is not specified, all indexes are selected. The ALL_INDEXES keyword is supported. The hyphen character (-) is used to exclude indexes, and the percent character (%) is used for wildcard selection. All of these operations can be combined by using the comma (,).</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>ALL_INDEXES</td>
+<td>All indexes</td>
+</tr>
+<tr>
+<td>Db1.Schema1.Tbl1.Idx1</td>
+<td>The index Idx1 on the object Schema1.Tbl1 in the database Db1</td>
+</tr>
+<tr>
+<td>Db1.Schema1.Tbl1.Idx1, Db2.Schema2.Tbl2.Idx2</td>
+<td>The index Idx1 on the object Schema1.Tbl1 in the database Db1 and the index Idx2 on the object Schema2.Tbl2 in the database Db2</td>
+</tr>
+<tr>
+<td>Db1.Schema1.Tbl1</td>
+<td>All indexes on the object Schema1.Tbl1 in the database Db1</td>
+</tr>
+<tr>
+<td>Db1.Schema1.Tbl1, Db2.Schema2.Tbl2</td>
+<td>All indexes on the object Schema1.Tbl1 in the database Db1 and all indexes on the object Schema2.Tbl2 in the database Db2</td>
+</tr>
+<tr>
+<td>Db1.Schema1.%</td>
+<td>All indexes in the schema Schema1 in the database Db1</td>
+</tr>
+<tr>
+<td>%.Schema1.%</td>
+<td>All indexes in the schema Schema1 in all databases</td>
+</tr>
+<tr>
+<td>ALL_INDEXES, -Db1.Schema1.Tbl1.Idx1</td>
+<td>All indexes except the index Idx1 on the object Schema1.Tbl1 in the database Db1</td>
+</tr>
+<tr>
+<td>ALL_INDEXES, -Db1.Schema1.Tbl1</td>
+<td>All indexes except indexes on the object Schema1.Tbl1 in the database Db1</td>
+</tr>
+</table>
+
+<!--#include virtual="includes/timelimit.html" -->
+
+<h3 id="Delay">Delay</h3>
+<p>Set the delay, in seconds, between index commands. By default, there is no delay.</p>
+
+<!--#include virtual="includes/availability-groups.html" -->
+
+<!--#include virtual="includes/locktimeout.html" -->
+
+<!--#include virtual="includes/lockmessageseverity.html" -->
+
+<!--#include virtual="includes/cacheavailabilitygroupstate.html" -->
+
+<!--#include virtual="includes/stringdelimiter.html" -->
+
+<h3 id="DatabaseOrder">DatabaseOrder</h3>
+<p>Specify the database order.</p>
+<table>
+<tr>
+<th scope="col">Value</th>
+<th scope="col">Description</th>
+</tr>
+<tr>
+<td>NULL</td>
+<td>The order in which the databases have been specified. Then ascending by the database name. This is the default.</td>
+</tr>
+<tr>
+<td>DATABASE_NAME_ASC</td>
+<td>Ascending by the database name</td>
+</tr>
+<tr>
+<td>DATABASE_NAME_DESC</td>
+<td>Descending by the database name</td>
+</tr>
+<tr>
+<td>DATABASE_SIZE_ASC</td>
+<td>Ascending by the database size</td>
+</tr>
+<tr>
+<td>DATABASE_SIZE_DESC</td>
+<td>Descending by the database size</td>
+</tr>
+</table>
+
+<!--#include virtual="includes/databasesinparallel.html" -->
+
+<h3 id="ExecuteAsUser">ExecuteAsUser</h3>
+<p>Change the execution context to a user. The user can be dbo or any other user. The user has to exist in all databases that you are working with.</p>
+<p>The ExecuteAsUser option in IndexOptimize uses the <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/execute-as-transact-sql">EXECUTE AS</a> command in SQL Server.</p>
+
+<!--#include virtual="includes/logtotable.html" -->
+
+<!--#include virtual="includes/execute.html" -->
+
+<h2 id="Examples">Examples</h2>
+
+<h3>A. Rebuild or reorganize all indexes with fragmentation on all user databases</h3>
+<pre class="sql">EXECUTE dbo.IndexOptimize
+@Databases = 'USER_DATABASES',
+@FragmentationLow = NULL,
+@FragmentationMedium = 'INDEX_REORGANIZE,INDEX_REBUILD_ONLINE,INDEX_REBUILD_OFFLINE',
+@FragmentationHigh = 'INDEX_REBUILD_ONLINE,INDEX_REBUILD_OFFLINE',
+@FragmentationLevel1 = 5,
+@FragmentationLevel2 = 30</pre>
+
+<h3>B. Rebuild or reorganize all indexes with fragmentation and update modified statistics on all user databases</h3>
+<pre class="sql">EXECUTE dbo.IndexOptimize
+@Databases = 'USER_DATABASES',
+@FragmentationLow = NULL,
+@FragmentationMedium = 'INDEX_REORGANIZE,INDEX_REBUILD_ONLINE,INDEX_REBUILD_OFFLINE',
+@FragmentationHigh = 'INDEX_REBUILD_ONLINE,INDEX_REBUILD_OFFLINE',
+@FragmentationLevel1 = 5,
+@FragmentationLevel2 = 30,
+@UpdateStatistics = 'ALL',
+@OnlyModifiedStatistics = 'Y'</pre>
+
+<h3>C. Update statistics on all user databases</h3>
+<pre class="sql">EXECUTE dbo.IndexOptimize
+@Databases = 'USER_DATABASES',
+@FragmentationLow = NULL,
+@FragmentationMedium = NULL,
+@FragmentationHigh = NULL,
+@UpdateStatistics = 'ALL'</pre>
+
+<h3>D. Update modified statistics on all user databases</h3>
+<pre class="sql">EXECUTE dbo.IndexOptimize
+@Databases = 'USER_DATABASES',
+@FragmentationLow = NULL,
+@FragmentationMedium = NULL,
+@FragmentationHigh = NULL,
+@UpdateStatistics = 'ALL',
+@OnlyModifiedStatistics = 'Y'</pre>
+
+<h3>E. Rebuild or reorganize all indexes with fragmentation on all user databases, performing sort operations in tempdb and using all available CPUs</h3>
+<pre class="sql">EXECUTE dbo.IndexOptimize
+@Databases = 'USER_DATABASES',
+@FragmentationLow = NULL,
+@FragmentationMedium = 'INDEX_REORGANIZE,INDEX_REBUILD_ONLINE,INDEX_REBUILD_OFFLINE',
+@FragmentationHigh = 'INDEX_REBUILD_ONLINE,INDEX_REBUILD_OFFLINE',
+@FragmentationLevel1 = 5,
+@FragmentationLevel2 = 30,
+@SortInTempdb = 'Y',
+@MaxDOP = 0</pre>
+
+<h3>F. Rebuild or reorganize all indexes with fragmentation on all user databases, using the option to maintain partitioned indexes on the partition level</h3>
+<pre class="sql">EXECUTE dbo.IndexOptimize
+@Databases = 'USER_DATABASES',
+@FragmentationLow = NULL,
+@FragmentationMedium = 'INDEX_REORGANIZE,INDEX_REBUILD_ONLINE,INDEX_REBUILD_OFFLINE',
+@FragmentationHigh = 'INDEX_REBUILD_ONLINE,INDEX_REBUILD_OFFLINE',
+@FragmentationLevel1 = 5,
+@FragmentationLevel2 = 30,
+@PartitionLevel = 'Y'</pre>
+
+<h3>G. Rebuild or reorganize all indexes with fragmentation on all user databases, with a time limit so that no commands are executed after 3600 seconds</h3>
+<pre class="sql">EXECUTE dbo.IndexOptimize
+@Databases = 'USER_DATABASES',
+@FragmentationLow = NULL,
+@FragmentationMedium = 'INDEX_REORGANIZE,INDEX_REBUILD_ONLINE,INDEX_REBUILD_OFFLINE',
+@FragmentationHigh = 'INDEX_REBUILD_ONLINE,INDEX_REBUILD_OFFLINE',
+@FragmentationLevel1 = 5,
+@FragmentationLevel2 = 30,
+@TimeLimit = 3600</pre>
+
+<h3>H. Rebuild or reorganize all indexes with fragmentation on the table Production.Product in the database AdventureWorks</h3>
+<pre class="sql">EXECUTE dbo.IndexOptimize
+@Databases = 'AdventureWorks',
+@FragmentationLow = NULL,
+@FragmentationMedium = 'INDEX_REORGANIZE,INDEX_REBUILD_ONLINE,INDEX_REBUILD_OFFLINE',
+@FragmentationHigh = 'INDEX_REBUILD_ONLINE,INDEX_REBUILD_OFFLINE',
+@FragmentationLevel1 = 5,
+@FragmentationLevel2 = 30,
+@Indexes = 'AdventureWorks.Production.Product'</pre>
+
+<h3>I. Rebuild or reorganize all indexes with fragmentation except indexes on the table Production.Product in the database AdventureWorks</h3>
+<pre class="sql">EXECUTE dbo.IndexOptimize
+@Databases = 'USER_DATABASES',
+@FragmentationLow = NULL,
+@FragmentationMedium = 'INDEX_REORGANIZE,INDEX_REBUILD_ONLINE,INDEX_REBUILD_OFFLINE',
+@FragmentationHigh = 'INDEX_REBUILD_ONLINE,INDEX_REBUILD_OFFLINE',
+@FragmentationLevel1 = 5,
+@FragmentationLevel2 = 30,
+@Indexes = 'ALL_INDEXES, -AdventureWorks.Production.Product'</pre>
+
+<h3>J. Rebuild or reorganize all indexes with fragmentation on all user databases and log the results to a table</h3>
+<pre class="sql">EXECUTE dbo.IndexOptimize
+@Databases = 'USER_DATABASES',
+@FragmentationLow = NULL,
+@FragmentationMedium = 'INDEX_REORGANIZE,INDEX_REBUILD_ONLINE,INDEX_REBUILD_OFFLINE',
+@FragmentationHigh = 'INDEX_REBUILD_ONLINE,INDEX_REBUILD_OFFLINE',
+@FragmentationLevel1 = 5,
+@FragmentationLevel2 = 30,
+@LogToTable = 'Y'</pre>
+
+<!--#include virtual="includes/execution.html" -->
+
+</main> <!-- main -->
+
+</div> <!-- content -->
+
+<!--#include virtual="includes/footer.html" -->
+
+</body>
+
+</html>
