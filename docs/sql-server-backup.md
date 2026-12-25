@@ -232,7 +232,7 @@ The BackupSetName option in DatabaseBackup uses the NAME option in the SQL Serve
 
 ### Threads
 
-Specify the LiteSpeed, Red Gate SQL Backup Pro, or Idera SQL Safe Backup number of threads. The maximum number of threads is 32.
+Specify the LiteSpeed, Red Gate SQL Backup Pro, or Idera SQL Safe Backup number of threads. In LiteSpeed, 1 to 32 threads are supported. In Red Gate SQL Backup Pro, 2 to 32 threads are supported, and in Idera SQL Safe Backup, 1 to 64 threads are supported.
 
 ### Throttle
 
@@ -317,13 +317,13 @@ The NoRecovery option in DatabaseBackup uses the NORECOVERY option in the SQL Se
 
 ### URL
 
-Specify the URL for backup to Azure Blob Storage.
+Specify the URL for backup to Azure Blob Storage or S3-compatible storage. The URL has to start with https:// for Azure Blob Storage, and with s3:// for S3-compatible storage.
 
 The URL option in DatabaseBackup uses the URL option in the SQL Server [BACKUP](https://learn.microsoft.com/en-us/sql/t-sql/statements/backup-transact-sql) command.
 
 ### Credential
 
-Specify a CREDENTIAL for backup to Azure Blob Storage.
+Specify a CREDENTIAL for backup to Azure Blob Storage or S3-compatible storage.
 
 The Credential option in DatabaseBackup uses the CREDENTIAL option in the SQL Server [BACKUP](https://learn.microsoft.com/en-us/sql/t-sql/statements/backup-transact-sql) command.
 
@@ -356,7 +356,7 @@ Specify whether old backup files in the mirror directory should be deleted befor
 
 ### MirrorURL
 
-Specify the URL for a mirrored backup to Azure Blob Storage.
+Specify the URL for a mirrored backup to Azure Blob Storage or S3-compatible storage.
 
 The MirrorURL option in DatabaseBackup uses the MIRROR TO URL option in the SQL Server [BACKUP](https://learn.microsoft.com/en-us/sql/t-sql/statements/backup-transact-sql) command.
 
@@ -403,13 +403,13 @@ DatabaseBackup checks allocated_extent_page_count and modified_extent_page_count
 
 ### MinDatabaseSizeForDifferentialBackup
 
-Specify the minimum database size for when a differential backup will be performed. If this parameter is used with @ChangeBackupType = 'Y', the backup type will be changed to a full backup for databases smaller than this size.
+Specify the minimum database size in MB for when a differential backup will be performed. If this parameter is used with @ChangeBackupType = 'Y', the backup type will be changed to a full backup for databases smaller than this size.
 
 DatabaseBackup checks allocated_extent_page_count in [sys.dm_db_file_space_usage](https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-objects/sys-dm-db-file-space-usage-transact-sql) to get the size of the database.
 
 ### MinLogSizeSinceLastLogBackup
 
-Specify a minimum size (MB) for the amount of log that has been generated since the last log backup. This option can only be used together with @MinTimeSinceLastLogBackup.
+Specify a minimum size in MB for the amount of log that has been generated since the last log backup. This option can only be used together with @MinTimeSinceLastLogBackup. The log will be backed up when either the size in @MinLogSizeSinceLastLogBackup or the time in @MinTimeSinceLastLogBackup has been reached.
 
 DatabaseBackup checks log_since_last_log_backup_mb in [sys.dm_db_log_stats](https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-objects/sys-dm-db-log-stats-transact-sql) to determine how much log has been generated since the last log backup.
 
@@ -417,7 +417,7 @@ If the database is participating in an availability group as a secondary replica
 
 ### MinTimeSinceLastLogBackup
 
-Specify a minimum time, in seconds, since the last log backup. This option can only be used together with @MinLogSizeSinceLastLogBackup.
+Specify a minimum time, in seconds, since the last log backup. This option can only be used together with @MinLogSizeSinceLastLogBackup. The log will be backed up when either the size in @MinLogSizeSinceLastLogBackup or the time in @MinTimeSinceLastLogBackup has been reached.
 
 DatabaseBackup checks log_backup_time in [sys.dm_db_log_stats](https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-objects/sys-dm-db-log-stats-transact-sql) to determine when the transaction log was last backed up.
 
