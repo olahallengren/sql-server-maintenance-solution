@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   install:
-    # The name starts with Windows, and the names of the jobs in test-installation-linux.yml start with Linux, so that the two workflows have different job names.
+    # The name starts with Windows, and the names of the jobs in test-installation-on-linux.yml start with Linux, so that the two workflows have different job names.
     name: Windows, SQL Server ${{ matrix.server.version }}, ${{ matrix.server.edition }}, ${{ matrix.collation }}
     runs-on: windows-2025         # all the versions are installed on Windows Server 2025
     timeout-minutes: 45           # stops a job that hangs
