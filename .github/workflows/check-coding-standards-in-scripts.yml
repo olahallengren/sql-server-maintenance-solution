@@ -104,9 +104,9 @@ jobs:
           #
           # not-parentheses
           #   Files:   the stored procedures.
-          #   Rule:    NOT directly in front of a comparison with a variable is not followed by AND or OR on the same line.
-          #            The group that NOT is for is in parentheses: NOT (@A = 1 AND @B = 2).
-          #   Why:     A condition should be clear and easy to read, without relying on the order in which NOT, AND, and OR are evaluated.
+          #   Rule:    NOT directly in front of a comparison (NOT @A = 1) is not followed by AND or OR on the same line.
+          #            The part that NOT is for is in parentheses: NOT (@A = 1) AND @B = 2, or NOT (@A = 1 AND @B = 2).
+          #   Why:     Without the parentheses it is not clear how much of the condition NOT is for.
           #   Allowed: a line with only one condition, such as "AND NOT @A = 1".
           #
           # ---- Cursors, GOTO, and loops ----
