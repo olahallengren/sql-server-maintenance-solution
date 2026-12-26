@@ -161,8 +161,8 @@ jobs:
           #
           # temp-table-once
           #   Files:   the stored procedures.
-          #   Rule:    Each temporary table (#Name) is created in one place only.
-          #   Why:     With two CREATE TABLE statements for the same name, the columns can become different in the two places.
+          #   Rule:    A stored procedure has only one CREATE TABLE statement for each temporary table (#Name).
+          #   Why:     With two CREATE TABLE statements for the same name, the columns can become different in the two.
           #
           # temp-table-collation
           #   Files:   the stored procedures.
@@ -651,7 +651,7 @@ jobs:
                   problems = []
                   for table, position, _ in tables:
                       if names.count(table.lower()) > 1:
-                          problems.append("Line %d: %s is created in %d places." % (line_number(code, position), table, names.count(table.lower())))
+                          problems.append("Line %d: %s has %d CREATE TABLE statements." % (line_number(code, position), table, names.count(table.lower())))
                   report("temp-table-once", shown, problems)
 
                   problems = []
