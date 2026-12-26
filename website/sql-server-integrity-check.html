@@ -84,6 +84,8 @@
 </table>
 <p>DatabaseIntegrityCheck uses these SQL Server DBCC commands: <a href="https://learn.microsoft.com/en-us/sql/t-sql/database-console-commands/dbcc-checkdb-transact-sql">DBCC CHECKDB</a> to check the database, <a href="https://learn.microsoft.com/en-us/sql/t-sql/database-console-commands/dbcc-checkfilegroup-transact-sql">DBCC CHECKFILEGROUP</a> to check the filegroups, <a href="https://learn.microsoft.com/en-us/sql/t-sql/database-console-commands/dbcc-checktable-transact-sql">DBCC CHECKTABLE</a> to check the tables and the indexed views, <a href="https://learn.microsoft.com/en-us/sql/t-sql/database-console-commands/dbcc-checkalloc-transact-sql">DBCC CHECKALLOC</a> to check the disk space allocation structures, and <a href="https://learn.microsoft.com/en-us/sql/t-sql/database-console-commands/dbcc-checkcatalog-transact-sql">DBCC CHECKCATALOG</a> to check the catalog consistency.</p>
 
+<p>On a secondary replica in an availability group, CHECKFILEGROUP and CHECKTABLE are performed only if the secondary replica is readable (allows all connections).</p>
+
 <h3 id="PhysicalOnly">PhysicalOnly</h3>
 <p>Limit the checks to the physical structures of the database.</p>
 <table>
@@ -154,7 +156,7 @@
 <td>Do not perform extended logical checks. This is the default.</td>
 </tr>
 </table>
-<p>The ExtendedLogicalChecks option in DatabaseIntegrityCheck uses the EXTENDED_LOGICAL_CHECKS option in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/database-console-commands/dbcc-checkdb-transact-sql">DBCC CHECKDB</a> command.</p>
+<p>The ExtendedLogicalChecks option in DatabaseIntegrityCheck uses the EXTENDED_LOGICAL_CHECKS option in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/database-console-commands/dbcc-checkdb-transact-sql">DBCC CHECKDB</a> and <a href="https://learn.microsoft.com/en-us/sql/t-sql/database-console-commands/dbcc-checktable-transact-sql">DBCC CHECKTABLE</a> commands.</p>
 
 <p>You cannot combine the options PhysicalOnly and ExtendedLogicalChecks.</p>
 
@@ -237,8 +239,8 @@
 <td>All objects</td>
 </tr>
 <tr>
-<td>Db1.Schema1.Tbl1</td>
-<td>The object Schema1.Tbl1 in the database Db1</td>
+<td>Db1.Schema1.Object1</td>
+<td>The object Schema1.Object1 in the database Db1</td>
 </tr>
 <tr>
 <td>Db1.Schema1.Object1, Db2.Schema2.Object2</td>

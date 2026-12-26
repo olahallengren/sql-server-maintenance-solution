@@ -26,7 +26,7 @@ Select databases. The keywords SYSTEM_DATABASES, USER_DATABASES, ALL_DATABASES, 
 
 | Value | Description |
 | --- | --- |
-| SYSTEM_DATABASES | All system databases (master, msdb, and model) |
+| SYSTEM_DATABASES | All system databases (master, msdb, model, and the distribution database) |
 | USER_DATABASES | All user databases |
 | ALL_DATABASES | All databases |
 | AVAILABILITY_GROUP_DATABASES | All databases in availability groups |
@@ -51,7 +51,9 @@ Specify backup root directories, which can be local directories or network share
 | \\\\Server1\\Backup, \\\\Server2\\Backup | Back up to the network shares \\\\Server1\\Backup and \\\\Server2\\Backup. |
 | NUL | Back up to NUL. |
 
-DatabaseBackup creates a directory structure with server name, instance name, database name, and backup type under the backup root directory. If the database is part of an availability group, then cluster name and availability group name are used instead of server name and instance name.
+DatabaseBackup by default creates a directory structure with server name, instance name, database name, and backup type under the backup root directory. If the database is part of an availability group, then cluster name and availability group name are used instead of server name and instance name.
+
+If no directory is specified, and the SQL Server default backup directory is in the directory of the instance (e.g. C:\\Program Files\\Microsoft SQL Server\\MSSQL17.MSSQLSERVER\\MSSQL\\Backup), then server name, instance name, cluster name, and availability group name are not used in the directory structure.
 
 ### BackupType
 
@@ -82,9 +84,11 @@ Specify the time, in hours, after which the backup files are deleted. If no time
 
 By default, backup files are deleted after each database is backed up and verified. Backup files are deleted only if the backup and verification of the database were successful.
 
+Backup files are not deleted if the backup type was changed by the ChangeBackupType option.
+
 DatabaseBackup has a check to verify that transaction log backups that are newer than the most recent full or differential backup are not deleted. This is to guarantee that you can always perform a point-in-time restore.
 
-DatabaseBackup uses the extended stored procedure xp_delete_file to delete backup files. xp_delete_file deletes files based on a directory, a file extension, and a modified date. Therefore if you are using date or time tokens (e.g. {Year}, {Month}, and {Day}) in the parameters @DirectoryStructure or @AvailabilityGroupDirectoryStructure, then old backup files may be in different directories, and may not be deleted.
+For SQL Server native backups, DatabaseBackup uses the extended stored procedure xp_delete_file to delete backup files. xp_delete_file deletes files based on a directory, a file extension, and a modified date. Therefore if you are using date or time tokens (e.g. {Year}, {Month}, and {Day}) in the parameters @DirectoryStructure or @AvailabilityGroupDirectoryStructure, then old backup files may be in different directories, and may not be deleted.
 
 Cleanup is not supported when backing up to URL.
 
@@ -99,11 +103,11 @@ Specify whether old backup files should be deleted before or after the backup ha
 
 ### Compress
 
-Compress the backup. If no value is specified, then the backup compression default in sys.configurations is used.
+Compress the backup. For SQL Server native backups, if no value is specified, then the backup compression default in sys.configurations is used.
 
 | Value | Description |
 | --- | --- |
-| NULL | Use the backup compression default in sys.configurations. This is the default. |
+| NULL | For SQL Server native backups, use the backup compression default in sys.configurations. This is the default. |
 | Y | Compress the backup. |
 | N | Do not compress the backup. |
 
@@ -167,7 +171,7 @@ Specify third-party backup software; otherwise, SQL Server native backup is perf
 | NULL | SQL Server native backup (the default) |
 | DATA_DOMAIN_BOOST | [Dell EMC Data Domain Boost](https://www.dell.com/en-us/shop/storage-servers-and-networking-for-business/sf/powerprotect-data-domain) |
 | LITESPEED | [Quest LiteSpeed for SQL Server](https://www.quest.com/products/litespeed-for-sql-server) |
-| SQLBACKUP | [Red Gate SQL Backup Pro](https://www.red-gate.com/products/sql-backup/) |
+| SQLBACKUP | [Redgate SQL Backup Pro](https://www.red-gate.com/products/sql-backup/) |
 | SQLSAFE | [Idera SQL Safe Backup](https://www.idera.com/products/sql-safe-backup/) |
 
 ### Checksum
@@ -212,11 +216,13 @@ Specify a minimum backup size in MB for when DatabaseBackup should back up to mu
 
 Specify a maximum backup file size in MB. DatabaseBackup will dynamically calculate the number of backup files.
 
+The number of backup files is calculated from the size of the data that is backed up, before compression, and it is limited to 64 files. The backup files can therefore be smaller or larger than the specified size.
+
 ### CompressionLevelNumeric
 
-Set the LiteSpeed, Red Gate SQL Backup Pro, or Idera SQL Safe Backup compression level.
+Set the LiteSpeed, Redgate SQL Backup Pro, or Idera SQL Safe Backup compression level.
 
-In LiteSpeed, the compression levels 0 to 8 are supported. In Red Gate SQL Backup Pro, levels 0 to 4 are supported, and in Idera SQL Safe Backup, levels 1 to 4 are supported.
+In LiteSpeed, the compression levels 0 to 8 are supported. In Redgate SQL Backup Pro, levels 0 to 4 are supported, and in Idera SQL Safe Backup, levels 1 to 4 are supported.
 
 ### Description
 
@@ -232,7 +238,7 @@ The BackupSetName option in DatabaseBackup uses the NAME option in the SQL Serve
 
 ### Threads
 
-Specify the LiteSpeed, Red Gate SQL Backup Pro, or Idera SQL Safe Backup number of threads. In LiteSpeed, 1 to 32 threads are supported. In Red Gate SQL Backup Pro, 2 to 32 threads are supported, and in Idera SQL Safe Backup, 1 to 64 threads are supported.
+Specify the LiteSpeed, Redgate SQL Backup Pro, or Idera SQL Safe Backup number of threads. In LiteSpeed, 1 to 32 threads are supported. In Redgate SQL Backup Pro, 2 to 32 threads are supported, and in Idera SQL Safe Backup, 1 to 64 threads are supported.
 
 ### Throttle
 
@@ -262,9 +268,9 @@ Specify the type of encryption.
 | RC2_128 | RC2 128-bit encryption (LiteSpeed) |
 | TRIPLE_DES_3KEY | Triple DES encryption (SQL Server native encryption or LiteSpeed) |
 | RC4_128 | RC4 128-bit encryption (LiteSpeed) |
-| AES_128 | AES 128-bit encryption (SQL Server native encryption, LiteSpeed, Red Gate SQL Backup Pro, or Idera SQL Safe Backup) |
+| AES_128 | AES 128-bit encryption (SQL Server native encryption, LiteSpeed, Redgate SQL Backup Pro, or Idera SQL Safe Backup) |
 | AES_192 | AES 192-bit encryption (SQL Server native encryption or LiteSpeed) |
-| AES_256 | AES 256-bit encryption (SQL Server native encryption, LiteSpeed, Red Gate SQL Backup Pro, or Idera SQL Safe Backup) |
+| AES_256 | AES 256-bit encryption (SQL Server native encryption, LiteSpeed, Redgate SQL Backup Pro, or Idera SQL Safe Backup) |
 
 The EncryptionAlgorithm option in DatabaseBackup uses the ENCRYPTION and ALGORITHM options in the SQL Server [BACKUP](https://learn.microsoft.com/en-us/sql/t-sql/statements/backup-transact-sql) command.
 
@@ -282,7 +288,7 @@ The ServerAsymmetricKey option in DatabaseBackup uses the ENCRYPTION and SERVER 
 
 ### EncryptionKey
 
-Key that is used to encrypt the backup. This is used with LiteSpeed, Red Gate SQL Backup Pro, and Idera SQL Safe Backup.
+Key that is used to encrypt the backup. This is used with LiteSpeed, Redgate SQL Backup Pro, and Idera SQL Safe Backup.
 
 ### ReadWriteFileGroups
 
@@ -339,9 +345,11 @@ Specify the time, in hours, after which the backup files are deleted in the mirr
 
 By default, backup files are deleted after each database is backed up and verified. Backup files are deleted only if the backup and verification of the database were successful.
 
+Backup files are not deleted if the backup type was changed by the ChangeBackupType option.
+
 DatabaseBackup has a check to verify that transaction log backups that are newer than the most recent full or differential backup are not deleted. This is to guarantee that you can always perform a point-in-time restore.
 
-DatabaseBackup uses the extended stored procedure xp_delete_file to delete backup files. xp_delete_file deletes files based on a directory, a file extension, and a modified date. Therefore if you are using date or time tokens (e.g. {Year}, {Month}, and {Day}) in the parameters @DirectoryStructure or @AvailabilityGroupDirectoryStructure, then old backup files may be in different directories, and may not be deleted.
+For SQL Server native backups, DatabaseBackup uses the extended stored procedure xp_delete_file to delete backup files. xp_delete_file deletes files based on a directory, a file extension, and a modified date. Therefore if you are using date or time tokens (e.g. {Year}, {Month}, and {Day}) in the parameters @DirectoryStructure or @AvailabilityGroupDirectoryStructure, then old backup files may be in different directories, and may not be deleted.
 
 Cleanup is not supported when backing up to URL.
 
@@ -352,7 +360,7 @@ Specify whether old backup files in the mirror directory should be deleted befor
 | Value | Description |
 | --- | --- |
 | BEFORE_BACKUP | Delete old backup files before the backup has been performed. |
-| AFTER_BACKUP | Delete old backup files after the backup has been performed. This is the default. |
+| AFTER_BACKUP | Delete old backup files after the backup and verification have been performed. If the backup or verify fails, then no backup files are deleted. This is the default. |
 
 ### MirrorURL
 
@@ -530,7 +538,7 @@ Specify the case of the directory structure.
 
 | Value | Description |
 | --- | --- |
-| NULL | Original case |
+| NULL | Original case. This is the default. |
 | LOWER | Lower case |
 | UPPER | Upper case |
 
@@ -616,7 +624,7 @@ Specify the case of the file name.
 
 | Value | Description |
 | --- | --- |
-| NULL | Original case |
+| NULL | Original case. This is the default. |
 | LOWER | Lower case |
 | UPPER | Upper case |
 
@@ -626,26 +634,26 @@ Specify the time zone for the tokens in the directory structure and file name.
 
 | Value | Description |
 | --- | --- |
-| LOCAL | Local time zone |
+| LOCAL | Local time zone. This is the default. |
 | UTC | UTC time zone |
 
 ### FileExtensionFull
 
 Specify the file extension for full backups.
 
-By default “bak” is used for SQL Server native backups, “bak” is used for LiteSpeed, “sqb” is used for Red Gate SQL Backup Pro, and “safe” is used for Idera SQL Safe Backup.
+By default “bak” is used for SQL Server native backups, “bak” is used for LiteSpeed, “sqb” is used for Redgate SQL Backup Pro, and “safe” is used for Idera SQL Safe Backup.
 
 ### FileExtensionDiff
 
 Specify the file extension for differential backups.
 
-By default “bak” is used for SQL Server native backups, “bak” is used for LiteSpeed, “sqb” is used for Red Gate SQL Backup Pro, and “safe” is used for Idera SQL Safe Backup.
+By default “bak” is used for SQL Server native backups, “bak” is used for LiteSpeed, “sqb” is used for Redgate SQL Backup Pro, and “safe” is used for Idera SQL Safe Backup.
 
 ### FileExtensionLog
 
 Specify the file extension for log backups.
 
-By default “trn” is used for SQL Server native backups, “trn” is used for LiteSpeed, “sqb” is used for Red Gate SQL Backup Pro, and “safe” is used for Idera SQL Safe Backup.
+By default “trn” is used for SQL Server native backups, “trn” is used for LiteSpeed, “sqb” is used for Redgate SQL Backup Pro, and “safe” is used for Idera SQL Safe Backup.
 
 ### Init
 
@@ -709,7 +717,7 @@ Check if the backup root directory exists.
 
 ### BackupOptions
 
-Options for backup to AWS S3 storage.
+Options for backup to S3-compatible storage.
 
 The BackupOptions option in DatabaseBackup uses the BACKUP_OPTIONS option in the SQL Server [BACKUP](https://learn.microsoft.com/en-us/sql/t-sql/statements/backup-transact-sql) command.
 
@@ -908,7 +916,7 @@ EXECUTE dbo.DatabaseBackup
 @Throttle = 10
 ```
 
-### J. Back up all user databases, using compression, encryption, and Red Gate SQL Backup Pro
+### J. Back up all user databases, using compression, encryption, and Redgate SQL Backup Pro
 
 ```sql
 EXECUTE dbo.DatabaseBackup
