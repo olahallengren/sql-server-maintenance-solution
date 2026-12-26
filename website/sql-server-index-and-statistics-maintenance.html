@@ -195,8 +195,8 @@
 <p>The SortInTempdb option in IndexOptimize uses the SORT_IN_TEMPDB option in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/alter-index-transact-sql">ALTER INDEX</a> command.</p>
 
 <h3 id="MaxDOP">MaxDOP</h3>
-<p>Specify the number of CPUs to use when rebuilding indexes. If this number is not specified, the global maximum degree of parallelism is used.</p>
-<p>The MaxDOP option in IndexOptimize uses the MAXDOP option in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/alter-index-transact-sql">ALTER INDEX</a> command.</p>
+<p>Specify the number of CPUs to use when rebuilding indexes and updating statistics. If this number is not specified, the global maximum degree of parallelism is used.</p>
+<p>The MaxDOP option in IndexOptimize uses the MAXDOP option in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/alter-index-transact-sql">ALTER INDEX</a> and <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/update-statistics-transact-sql">UPDATE STATISTICS</a> commands.</p>
 
 <h3 id="FillFactor">FillFactor</h3>
 <p>Indicate, as a percentage, how full the pages should be made when rebuilding indexes. If a percentage is not specified, the fill factor in <a href="https://learn.microsoft.com/en-us/sql/relational-databases/system-catalog-views/sys-indexes-transact-sql">sys.indexes</a> is used.</p>
@@ -293,6 +293,8 @@
 </tr>
 </table>
 <p>The Resumable option in IndexOptimize uses the RESUMABLE option in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/alter-index-transact-sql">ALTER INDEX</a> command.</p>
+
+<p>If a time limit is specified with the TimeLimit option, then a resumable index operation is paused when the time limit is reached. The index operation is resumed the next time that IndexOptimize is executed.</p>
 
 <h3 id="LOBCompaction">LOBCompaction</h3>
 <p>Compact pages that contain large object (LOB) columns when reorganizing indexes.</p>
