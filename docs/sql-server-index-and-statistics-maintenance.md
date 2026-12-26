@@ -27,7 +27,7 @@ Select databases. The keywords SYSTEM_DATABASES, USER_DATABASES, ALL_DATABASES, 
 
 | Value | Description |
 | --- | --- |
-| SYSTEM_DATABASES | All system databases (master, msdb, and model) |
+| SYSTEM_DATABASES | All system databases (master, msdb, model, and the distribution database) |
 | USER_DATABASES | All user databases |
 | ALL_DATABASES | All databases |
 | AVAILABILITY_GROUP_DATABASES | All databases in availability groups |
@@ -130,9 +130,9 @@ The SortInTempdb option in IndexOptimize uses the SORT_IN_TEMPDB option in the S
 
 ### MaxDOP
 
-Specify the number of CPUs to use when rebuilding indexes. If this number is not specified, the global maximum degree of parallelism is used.
+Specify the number of CPUs to use when rebuilding indexes and updating statistics. If this number is not specified, the global maximum degree of parallelism is used.
 
-The MaxDOP option in IndexOptimize uses the MAXDOP option in the SQL Server [ALTER INDEX](https://learn.microsoft.com/en-us/sql/t-sql/statements/alter-index-transact-sql) command.
+The MaxDOP option in IndexOptimize uses the MAXDOP option in the SQL Server [ALTER INDEX](https://learn.microsoft.com/en-us/sql/t-sql/statements/alter-index-transact-sql) and [UPDATE STATISTICS](https://learn.microsoft.com/en-us/sql/t-sql/statements/update-statistics-transact-sql) commands.
 
 ### FillFactor
 
@@ -193,6 +193,8 @@ Specify whether an online index operation is resumable.
 | N | Index operation is not resumable. This is the default. |
 
 The Resumable option in IndexOptimize uses the RESUMABLE option in the SQL Server [ALTER INDEX](https://learn.microsoft.com/en-us/sql/t-sql/statements/alter-index-transact-sql) command.
+
+If a time limit is specified with the TimeLimit option, then a resumable index operation is paused when the time limit is reached. The index operation is resumed the next time that IndexOptimize is executed.
 
 ### LOBCompaction
 

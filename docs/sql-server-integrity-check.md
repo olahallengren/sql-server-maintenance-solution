@@ -27,7 +27,7 @@ Select databases. The keywords SYSTEM_DATABASES, USER_DATABASES, ALL_DATABASES, 
 
 | Value | Description |
 | --- | --- |
-| SYSTEM_DATABASES | All system databases (master, msdb, and model) |
+| SYSTEM_DATABASES | All system databases (master, msdb, model, and the distribution database) |
 | USER_DATABASES | All user databases |
 | ALL_DATABASES | All databases |
 | AVAILABILITY_GROUP_DATABASES | All databases in availability groups |
@@ -55,6 +55,8 @@ Specify the integrity check commands to be performed.
 | CHECKALLOC,CHECKTABLE,CHECKCATALOG | Check the disk space allocation structures, the tables and the indexed views, and the catalog consistency. |
 
 DatabaseIntegrityCheck uses these SQL Server DBCC commands: [DBCC CHECKDB](https://learn.microsoft.com/en-us/sql/t-sql/database-console-commands/dbcc-checkdb-transact-sql) to check the database, [DBCC CHECKFILEGROUP](https://learn.microsoft.com/en-us/sql/t-sql/database-console-commands/dbcc-checkfilegroup-transact-sql) to check the filegroups, [DBCC CHECKTABLE](https://learn.microsoft.com/en-us/sql/t-sql/database-console-commands/dbcc-checktable-transact-sql) to check the tables and the indexed views, [DBCC CHECKALLOC](https://learn.microsoft.com/en-us/sql/t-sql/database-console-commands/dbcc-checkalloc-transact-sql) to check the disk space allocation structures, and [DBCC CHECKCATALOG](https://learn.microsoft.com/en-us/sql/t-sql/database-console-commands/dbcc-checkcatalog-transact-sql) to check the catalog consistency.
+
+On a secondary replica in an availability group, CHECKFILEGROUP and CHECKTABLE are performed only if the secondary replica is readable (allows all connections).
 
 ### PhysicalOnly
 
@@ -98,7 +100,7 @@ Perform extended logical checks.
 | Y | Perform extended logical checks. |
 | N | Do not perform extended logical checks. This is the default. |
 
-The ExtendedLogicalChecks option in DatabaseIntegrityCheck uses the EXTENDED_LOGICAL_CHECKS option in the SQL Server [DBCC CHECKDB](https://learn.microsoft.com/en-us/sql/t-sql/database-console-commands/dbcc-checkdb-transact-sql) command.
+The ExtendedLogicalChecks option in DatabaseIntegrityCheck uses the EXTENDED_LOGICAL_CHECKS option in the SQL Server [DBCC CHECKDB](https://learn.microsoft.com/en-us/sql/t-sql/database-console-commands/dbcc-checkdb-transact-sql) and [DBCC CHECKTABLE](https://learn.microsoft.com/en-us/sql/t-sql/database-console-commands/dbcc-checktable-transact-sql) commands.
 
 You cannot combine the options PhysicalOnly and ExtendedLogicalChecks.
 
@@ -145,7 +147,7 @@ Select objects. The ALL_OBJECTS keyword is supported. The hyphen character (-) i
 | Value | Description |
 | --- | --- |
 | ALL_OBJECTS | All objects |
-| Db1.Schema1.Tbl1 | The object Schema1.Tbl1 in the database Db1 |
+| Db1.Schema1.Object1 | The object Schema1.Object1 in the database Db1 |
 | Db1.Schema1.Object1, Db2.Schema2.Object2 | The object Schema1.Object1 in the database Db1 and the object Schema2.Object2 in the database Db2 |
 | ALL_OBJECTS, -Db1.Schema1.Object1 | All objects except the object Schema1.Object1 in the database Db1 |
 | Db1.Schema1.% | All objects in the schema Schema1 in the database Db1 |
