@@ -97,7 +97,8 @@ jobs:
           fi
 
           if [ "$NEW" = "$OLD" ]; then
-            if git diff --quiet "$BASE" -- '*.sql'; then
+            # Only the scripts in the root directory are compared. The header and the footer in the build directory can be changed without a new build.
+            if git diff --quiet "$BASE" -- ':(glob)*.sql'; then
               echo "The scripts have not changed. Version timestamp $NEW."
               exit 0
             fi
@@ -165,7 +166,7 @@ jobs:
                   print("  OK   %-28s %8d bytes at byte %d" % (name, len(part), found))
                   position = found + len(part) + 2      # one line terminator between the scripts
               else:
-                  # The header and the footer are not in the repository, so the bytes before the first script and after the last one are not checked.
+                  # The header and the footer are not compared, so the bytes before the first script and after the last one are not checked.
                   print("       (%d bytes before the first script, %d bytes after the last)"
                         % (data.find(body(objects[0])), len(data) - position))
               print()
