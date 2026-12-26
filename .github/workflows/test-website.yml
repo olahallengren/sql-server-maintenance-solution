@@ -6,7 +6,9 @@ name: Test website
 # The older scripts are on the live site only, so the links to them are not tested.
 # The pages and the style sheet are also checked for valid HTML and CSS, with the checker that validator.w3.org uses.
 # Nothing is uploaded and the live site is not contacted.
-# The test runs for a pull request to main, when the website folder or this workflow file is changed. It does not run again after the merge.
+# The files in the website folder are first checked against the rules of "Deploy pages to website", so that a file that the deploy would refuse is found before the merge.
+# The test runs for a pull request to main, when the website folder, MaintenanceSolution.sql or this workflow file is changed. It does not run again after the merge.
+# The scripts are part of the test because they link to the pages, for example in the error messages.
 # It can also be started manually. The branch to test is selected when it is started.
 
 on:
@@ -15,6 +17,7 @@ on:
       - main
     paths:                        # only when one of these files is changed
       - website/**
+      - MaintenanceSolution.sql   # the scripts link to the pages, and every change to a script changes this file
       - .github/workflows/test-website.yml
   workflow_dispatch:              # adds a manual "Run workflow" button, handy for testing
 
@@ -34,6 +37,29 @@ jobs:
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+
+      - name: Check that the files can be deployed
+        run: |
+          set -euo pipefail
+
+          # The same two rules as in "Deploy pages to website". The deploy refuses a file that breaks one of them, after
+          # the merge. Here it is found before the merge, with the same message.
+
+          # The scripts folder belongs to the "Deploy scripts to website" workflow. It must not exist in the website folder.
+          if [ -e website/scripts ]; then
+            echo "website/scripts must not exist; the scripts are deployed from the repository root."
+            exit 1
+          fi
+
+          # A file name can only have letters, digits, dots, hyphens and underscores. A name that ends in .tmp is not
+          # accepted either; the deploy gives its temp files such names.
+          NOT_ACCEPTED=$(cd website && find . -type f | sed 's|^\./||' | { grep -E '[^A-Za-z0-9._/-]|\.tmp$' || true; })
+          if [ -n "$NOT_ACCEPTED" ]; then
+            echo "These file names cannot be deployed:"
+            printf '%s\n' "$NOT_ACCEPTED"
+            exit 1
+          fi
+          echo "The $(find website -type f | wc -l) files in the website folder can be deployed."
 
       - name: Install Apache
         run: |
