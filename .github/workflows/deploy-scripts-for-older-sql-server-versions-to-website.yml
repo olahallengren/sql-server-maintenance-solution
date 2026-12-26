@@ -1,4 +1,4 @@
-name: Deploy older scripts to website
+name: Deploy scripts for older SQL Server versions to website
 
 # Verifies that the scripts for the older SQL Server versions on the website are the same as in the repository,
 # and uploads a script over FTPS if it is missing on the website.
@@ -17,7 +17,7 @@ permissions:
   contents: read         # the workflow only reads the repository
 
 concurrency:
-  group: deploy-older-scripts-to-website   # one run at a time; a second one waits for the first
+  group: deploy-scripts-for-older-sql-server-versions-to-website   # one run at a time; a second one waits for the first
   cancel-in-progress: false
 
 env:
