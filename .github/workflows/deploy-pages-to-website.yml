@@ -3,6 +3,9 @@ name: Deploy pages to website
 # Uploads the website directory to the website over FTPS whenever a change to it is merged to main.
 # Upload only: files are added or replaced, and nothing is ever deleted on the server.
 # A merge uploads only the files it added or changed. A manual run uploads every file.
+# Each file is uploaded under a temporary name, downloaded again and compared, byte for byte, with the file in the
+# repository. It is renamed into place only when every uploaded file is the same, so a file that was damaged in
+# the upload never goes live.
 
 on:
   push:
@@ -52,21 +55,37 @@ jobs:
             exit 1
           fi
 
+          # The file names are put into the lftp commands as they are, so a name can only have letters, digits, dots,
+          # hyphens and underscores. A name that ends in .tmp is not accepted either; the temp files have such names.
+          NOT_ACCEPTED=$(cd "$LOCAL_DIR" && find . -type f | sed 's|^\./||' | { grep -E '[^A-Za-z0-9._/-]|\.tmp$' || true; })
+          if [ -n "$NOT_ACCEPTED" ]; then
+            echo "These file names cannot be deployed:"
+            printf '%s\n' "$NOT_ACCEPTED"
+            exit 1
+          fi
+
+          TEMP_DIR="$RUNNER_TEMP/website-temp-files"   # the temp files downloaded from the server, for the comparison
+          DOWNLOAD_DIR="$RUNNER_TEMP/website-in-place" # the files in place downloaded from the server, for the verification
+
           # Explicit FTPS (AUTH TLS) on port 21.
-          # Each file is uploaded under a temporary name and renamed into place, so a page is never served half-written.
-          SETTINGS="set ftp:ssl-force true; set ftp:ssl-protect-data true; set ssl:verify-certificate true; set net:max-retries 2; set net:timeout 60; set xfer:use-temp-file true"
+          # cmd:fail-exit makes lftp stop at the first command that fails, so that a failure is never hidden by the
+          # commands after it.
+          SETTINGS="set ftp:ssl-force true; set ftp:ssl-protect-data true; set ssl:verify-certificate true; set net:max-retries 2; set net:timeout 60; set cmd:fail-exit true"
 
           # The password is read from the LFTP_PASSWORD environment variable, keeping it off the command line and out of the process table.
           run_lftp () {
             lftp -p 21 --env-password -u "$FTP_USERNAME" -e "$SETTINGS; $1; bye" "$FTP_SERVER"
           }
 
-          # Upload only: no --delete, so files that exist only on the server are left alone.
-          # --transfer-all uploads every file in the given directory. Without it, a changed file with the same size
-          # and a close timestamp is skipped.
-          # --depth-first uploads the files in subdirectories (includes, images) before the pages that use them.
-          upload () {
-            run_lftp "mirror --reverse --transfer-all --depth-first --no-perms --verbose $1 $REMOTE_DIR"
+          # Lists the files in a directory. The files in subdirectories (includes, images) come before the pages
+          # that use them.
+          list_files () {
+            ALL=$(cd "$1" && find . -type f | sed 's|^\./||' | LC_ALL=C sort)
+            if [ -z "$ALL" ]; then
+              return 0
+            fi
+            printf '%s\n' "$ALL" | grep '/' || true
+            printf '%s\n' "$ALL" | grep -v '/' || true
           }
 
           # A merge uploads only the files it added or changed: they are copied to a staging directory, and that
@@ -90,24 +109,84 @@ jobs:
             echo "Uploading every file."
           fi
 
-          # Verification: a dry run over the whole directory that compares sizes only.
-          # Any file it still wants to upload is missing or has the wrong size.
+          # Upload: $1 is the directory with the files to upload.
+          # Phase 1 uploads ALL the files under temporary names, and downloads the temp files again.
+          # The temp files are compared, byte for byte, with the files in the repository.
+          # Phase 2 renames the temp files into place. It only runs when every temp file is the same.
+          # Upload only: nothing is deleted, so files that exist only on the server are left alone.
+          upload () {
+            FILES=$(list_files "$1")
+            if [ -z "$FILES" ]; then
+              echo "No files to upload."
+              return 0
+            fi
+
+            rm -rf "$TEMP_DIR"
+            MKDIR=""
+            PUT=""
+            GET=""
+            RENAME=""
+            # A folder must be on the server before a file is uploaded to it. -f makes mkdir accept a folder that is already there.
+            for d in $(printf '%s\n' "$FILES" | { grep '/' || true; } | sed 's|/[^/]*$||' | LC_ALL=C sort -u); do
+              MKDIR="$MKDIR mkdir -p -f $REMOTE_DIR/$d;"
+            done
+            for f in $FILES; do
+              mkdir -p "$TEMP_DIR/$(dirname "$f")"
+              PUT="$PUT put $1/$f -o $REMOTE_DIR/$f.tmp;"
+              GET="$GET get $REMOTE_DIR/$f.tmp -o $TEMP_DIR/$f;"
+              RENAME="$RENAME mv $REMOTE_DIR/$f.tmp $REMOTE_DIR/$f;"
+            done
+
+            run_lftp "$MKDIR$PUT${GET%;}" || return 1
+            for f in $FILES; do
+              if ! cmp -s "$1/$f" "$TEMP_DIR/$f"; then
+                echo "UPLOAD FAILED: $f.tmp on the server is not the same as $f in the repository. Nothing was renamed into place."
+                return 1
+              fi
+            done
+
+            run_lftp "${RENAME%;}" || return 1
+            for f in $FILES; do
+              echo "Uploaded $f"
+            done
+            return 0
+          }
+
+          # Verification: every file of the website directory is downloaded from the server and compared, byte for byte,
+          # with the file in the repository.
           verify () {
-            # The dry run always prints one "mkdir -p" line for the web root itself; that line is dropped.
-            LISTING=$(run_lftp "mirror --reverse --dry-run --ignore-time --no-perms $LOCAL_DIR $REMOTE_DIR") || return 1
-            PENDING=$(printf '%s\n' "$LISTING" | grep -v '^mkdir -p ' || true)
-            if [ -n "$PENDING" ]; then
-              echo "VERIFY FAILED: these files are missing or have the wrong size on the server:"
-              printf '%s\n' "$PENDING"
+            FILES=$(list_files "$LOCAL_DIR")
+            rm -rf "$DOWNLOAD_DIR"
+            GET=""
+            for f in $FILES; do
+              mkdir -p "$DOWNLOAD_DIR/$(dirname "$f")"
+              GET="$GET get $REMOTE_DIR/$f -o $DOWNLOAD_DIR/$f;"
+            done
+            if ! run_lftp "${GET%;}"; then
+              echo "VERIFY FAILED: a file could not be downloaded from the server. The message above names the file."
               return 1
             fi
-            echo "Verified $(find "$LOCAL_DIR" -type f | wc -l) files."
+
+            DIFFERENT=""
+            for f in $FILES; do
+              if ! cmp -s "$LOCAL_DIR/$f" "$DOWNLOAD_DIR/$f"; then
+                DIFFERENT="$DIFFERENT $f"
+              fi
+            done
+            if [ -n "$DIFFERENT" ]; then
+              echo "VERIFY FAILED: these files on the server are not the same as in the repository:"
+              for f in $DIFFERENT; do
+                echo "$f"
+              done
+              return 1
+            fi
+            echo "Verified $(printf '%s\n' "$FILES" | wc -l) files."
             return 0
           }
 
           # Try the whole upload-and-verify up to 3 times.
           # The first attempt uploads the changed files. If it fails, the next attempts upload every file, which repairs
-          # anything else that is missing or has the wrong size.
+          # anything else that is missing or is not the same as in the repository.
           for attempt in 1 2 3; do
             echo "=== Upload attempt $attempt of 3 ==="
             if [ "$CHANGED_ONLY" = "true" ] && [ "$attempt" -eq 1 ]; then
