@@ -49,7 +49,6 @@ jobs:
           #   Files:   all scripts.
           #   Rule:    The file starts with a byte order mark, and every line ends with CR LF.
           #            In the stored procedures there are also no tabs, no spaces at the end of a line, and no two empty lines in a row.
-          #   Why:     A file that is saved in another way shows every line as changed in a comparison.
           #
           # ---- Error messages ----
           #
@@ -187,6 +186,11 @@ jobs:
           #   Note:    CommandExecute does not log its parameters.
           #
           # ---- Across the scripts ----
+          #
+          # parameter-order
+          #   Files:   the stored procedures.
+          #   Rule:    The parameters that exist in two stored procedures are in the same order in both.
+          #            Every pair of stored procedures is compared.
           #
           # queue-blocks
           #   Files:   DatabaseBackup, DatabaseIntegrityCheck, and IndexOptimize.
@@ -393,6 +397,7 @@ jobs:
           # ----------------------------------------------------------------------------------------------------
 
           queue_blocks = {}
+          signatures = {}
 
           for name in PROCEDURES:
               text = read(name)
@@ -403,6 +408,7 @@ jobs:
               header = re.search(r"ALTER PROCEDURE \[dbo\]\.\[\w+\]\r\n(.*?)\r\nAS\r\n", code, re.S)
               signature = re.findall(r"^ *(@\w+) ", header.group(1), re.M) if header else []
               types = dict(re.findall(r"^ *(@\w+) (\w+)", header.group(1), re.M)) if header else {}
+              signatures[name] = signature
 
               # ---- message-form: read every error message ----
 
@@ -672,6 +678,24 @@ jobs:
                   if match.group(0)[-1] in ".,;:!?)" or added:
                       problems.append("Line %d: punctuation after a link: ...%s" % (line_number(text, match.start()), (match.group(0) + (" + '" + added.group(1) + "'" if added else ""))[-60:]))
               report("link-punctuation", name, problems)
+
+          # ----------------------------------------------------------------------------------------------------
+          # parameter-order
+          # ----------------------------------------------------------------------------------------------------
+
+          for number, first in enumerate(PROCEDURES):
+              for second in PROCEDURES[number + 1:]:
+                  order_in_first = [parameter for parameter in signatures[first] if parameter in signatures[second]]
+                  order_in_second = [parameter for parameter in signatures[second] if parameter in signatures[first]]
+                  problems = []
+                  if not order_in_first:
+                      problems.append("No parameters that exist in both stored procedures were found.")
+                  elif order_in_first != order_in_second:
+                      position = [a != b for a, b in zip(order_in_first, order_in_second)].index(True)
+                      problems.append("The parameters that exist in both stored procedures are not in the same order, from %s and %s." % (order_in_first[position], order_in_second[position]))
+                      problems.append("%s: %s" % (first[:-4], ", ".join(order_in_first)))
+                      problems.append("%s: %s" % (second[:-4], ", ".join(order_in_second)))
+                  report("parameter-order", "%s and %s" % (first, second), problems)
 
           # ----------------------------------------------------------------------------------------------------
           # queue-blocks
