@@ -159,6 +159,10 @@ jobs:
           EOF
           sudo a2ensite -q website
 
+          # Apache listens on 127.0.0.1 only, the address of localhost, and not on every address of the runner.
+          # A program of the runner can be listening on port 443 on another address, and then Apache cannot start on every address.
+          sudo sed -i -E 's/^([[:space:]]*)Listen ([0-9]+)$/\1Listen 127.0.0.1:\2/' /etc/apache2/ports.conf
+
           sudo apache2ctl configtest
 
           # Start Apache. If it does not start, show the reason and try one more time.
