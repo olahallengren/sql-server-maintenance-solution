@@ -1,10 +1,18 @@
 name: Check coding standards in scripts
 
 # Checks the coding standards of the scripts. Every check reads the text of the scripts; SQL Server is not used.
-# The workflow is started manually. It is not a required check.
+# The check runs for a pull request to main, when MaintenanceSolution.sql or this workflow file is changed. It can also be started manually.
+# For a pull request it only runs when the pull request is opened by olahallengren. For other users the job is skipped, so they do not get failed checks.
+# It is not a required check.
 # Every check is described at the top of the script in the step "Check the coding standards".
 
 on:
+  pull_request:
+    branches:
+      - main
+    paths:                        # only when one of these files is changed
+      - MaintenanceSolution.sql
+      - .github/workflows/check-coding-standards-in-scripts.yml
   workflow_dispatch:              # adds a manual "Run workflow" button
 
 permissions:
@@ -13,6 +21,7 @@ permissions:
 jobs:
   coding-standards:
     name: Coding standards
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.user.login == 'olahallengren'   # a manual start, or a pull request opened by olahallengren
     runs-on: ubuntu-latest
     timeout-minutes: 5            # stops a job that hangs
     steps:
