@@ -3,7 +3,8 @@
 param
 (
   [Parameter(Mandatory)][string]$ServerName,
-  [Parameter(Mandatory)][string]$DatabaseName
+  [Parameter(Mandatory)][string]$DatabaseName,
+  [pscredential]$Credential
 )
 
 $ErrorActionPreference = "Stop"
@@ -28,7 +29,7 @@ try
 
 # Set variables
 $ScriptDirectory = $PSScriptRoot
-$ScriptDirectoryHeaderFooter = Join-Path $ScriptDirectory "Header and Footer"
+$ScriptDirectoryHeaderFooter = Join-Path $ScriptDirectory "header-and-footer"
 $ScriptDirectoryWorkspace = Join-Path $ScriptDirectory "Workspace"
 $TimeStamp = Get-Date
 $ScriptDirectoryCurrentBuild = Join-Path $ScriptDirectory "Builds" $TimeStamp.ToString("yyyyMMdd_HHmmss")
@@ -42,6 +43,15 @@ New-Item "$ScriptDirectoryWorkspace" -Type directory | Out-Null
 # Connect to the server
 Import-Module SqlServer
 $Server = New-Object Microsoft.SqlServer.Management.Smo.Server($ServerName);
+
+# Use SQL Server authentication if a credential has been specified
+# Windows authentication is used if no credential has been specified.
+If ($null -ne $Credential)
+{
+  $Server.ConnectionContext.LoginSecure = $false
+  $Server.ConnectionContext.Login = $Credential.UserName
+  $Server.ConnectionContext.SecurePassword = $Credential.Password
+}
 
 # Check that the server and the database exist
 # The Server object does not connect until it is used, so the connection has to be opened to verify that the server can be reached.
