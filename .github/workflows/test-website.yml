@@ -97,7 +97,19 @@ jobs:
           sudo a2ensite -q website
 
           sudo apache2ctl configtest
-          sudo apache2ctl restart
+
+          # Start Apache. If it does not start, show the reason and try one more time.
+          if ! sudo apache2ctl restart; then
+            echo "Apache did not start. This is what the runner and the web server say about it:"
+            sudo systemctl status apache2 --no-pager --lines=20 || true
+            sudo journalctl --unit=apache2 --no-pager --lines=30 || true
+            sudo tail --lines=30 /var/log/apache2/error.log || true
+            echo "Programs that listen on port 80 or 443:"
+            sudo ss --listening --tcp --numeric --processes | grep -E ':(80|443) ' || echo "None."
+            echo "Trying one more time in 10 seconds."
+            sleep 10
+            sudo apache2ctl restart
+          fi
 
           # Wait until the web server answers.
           for _ in $(seq 1 30); do
