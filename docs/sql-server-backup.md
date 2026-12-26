@@ -51,7 +51,7 @@ Specify backup root directories, which can be local directories or network share
 | \\\\Server1\\Backup, \\\\Server2\\Backup | Back up to the network shares \\\\Server1\\Backup and \\\\Server2\\Backup. |
 | NUL | Back up to NUL. |
 
-DatabaseBackup creates a directory structure with server name, instance name, database name, and backup type under the backup root directory. If the database is part of an availability group, then cluster name and availability group name are used instead of server name and instance name.
+DatabaseBackup by default creates a directory structure with server name, instance name, database name, and backup type under the backup root directory. If the database is part of an availability group, then cluster name and availability group name are used instead of server name and instance name.
 
 If no directory is specified, and the SQL Server default backup directory is in the directory of the instance (e.g. C:\\Program Files\\Microsoft SQL Server\\MSSQL17.MSSQLSERVER\\MSSQL\\Backup), then server name, instance name, cluster name, and availability group name are not used in the directory structure.
 
