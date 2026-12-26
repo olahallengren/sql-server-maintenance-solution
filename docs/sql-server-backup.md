@@ -67,6 +67,8 @@ Specify the type of backup: full, differential, or transaction log.
 
 DatabaseBackup uses the SQL Server [BACKUP](https://learn.microsoft.com/en-us/sql/t-sql/statements/backup-transact-sql) command: BACKUP DATABASE for the full backup, BACKUP DATABASE WITH DIFFERENTIAL for the differential backup, and BACKUP LOG for the transaction log backup.
 
+On Azure SQL Managed Instance, only copy-only full backups are supported.
+
 ### Verify
 
 Verify the backup.
@@ -323,7 +325,7 @@ The NoRecovery option in DatabaseBackup uses the NORECOVERY option in the SQL Se
 
 ### URL
 
-Specify the URL for backup to Azure Blob Storage or S3-compatible storage. The URL has to start with https:// for Azure Blob Storage, and with s3:// for S3-compatible storage.
+Specify the URL for backup to Azure Blob Storage or S3-compatible storage. The URL has to start with https:// for Azure Blob Storage, and with s3:// for S3-compatible storage. If you specify multiple URLs, then the backup files are striped evenly across the URLs. Specify multiple URLs by using the comma (,).
 
 The URL option in DatabaseBackup uses the URL option in the SQL Server [BACKUP](https://learn.microsoft.com/en-us/sql/t-sql/statements/backup-transact-sql) command.
 
@@ -364,7 +366,7 @@ Specify whether old backup files in the mirror directory should be deleted befor
 
 ### MirrorURL
 
-Specify the URL for a mirrored backup to Azure Blob Storage or S3-compatible storage.
+Specify one or more URLs for a mirrored backup to Azure Blob Storage or S3-compatible storage.
 
 The MirrorURL option in DatabaseBackup uses the MIRROR TO URL option in the SQL Server [BACKUP](https://learn.microsoft.com/en-us/sql/t-sql/statements/backup-transact-sql) command.
 
