@@ -41,6 +41,9 @@ jobs:
           #
           # "The stored procedures" are CommandExecute, DatabaseBackup, DatabaseIntegrityCheck, and IndexOptimize.
           # "The installation scripts" are MaintenanceSolution.sql and MaintenanceSolutionAzureSQLDatabase.sql.
+          # "Their own code" is what an installation script has outside the stored procedures: the start, where the tables are created,
+          # and in MaintenanceSolution.sql the end, where the jobs are created. The stored procedures inside an installation script
+          # are not read a second time; that they are the same as the separate scripts is checked by the workflow Check scripts.
           # Where a check says "code", comments and the text inside strings are not included, so dynamic SQL is not code.
           #
           # ---- The files ----
@@ -53,22 +56,22 @@ jobs:
           # ---- Error messages ----
           #
           # message-form
-          #   Files:   the stored procedures.
+          #   Files:   the stored procedures, and the installation scripts' own code.
           #   Rule:    Every error message is added in the same form: INSERT INTO @Errors ([Message], Severity, [State]) on one line,
           #            and VALUES('...', severity, state) on the next line.
           #   Why:     The other message checks read this form. A message in another form would not be checked, so it fails here.
           #
           # message-unique
-          #   Files:   the stored procedures.
+          #   Files:   the stored procedures, and the installation scripts' own code.
           #   Rule:    Every error message is unique within its stored procedure. The same message can be in two stored procedures.
           #   Why:     The message tells which check stopped the stored procedure.
           #
           # message-state
-          #   Files:   the stored procedures.
+          #   Files:   the stored procedures, and the installation scripts' own code.
           #   Rule:    Every error message has State 1.
           #
           # message-period
-          #   Files:   the stored procedures.
+          #   Files:   the stored procedures, and the installation scripts' own code.
           #   Rule:    An error message ends with a period, or with a link.
           #   Not checked: a message that ends with a variable, because the end of the text is not known.
           #
@@ -80,7 +83,7 @@ jobs:
           #   Not a link: https:// followed by a space or by a wildcard (the LIKE patterns).
           #
           # message-space
-          #   Files:   the stored procedures.
+          #   Files:   the stored procedures, and the installation scripts' own code.
           #   Rule:    There is no space between the error message and the comma after it.
           #
           # message-parameters
@@ -89,7 +92,7 @@ jobs:
           #   Why:     Finds a message that names a parameter that was renamed or removed, or has a typing error.
           #
           # condition-twins
-          #   Files:   the stored procedures.
+          #   Files:   the stored procedures, and the installation scripts' own code.
           #   Rule:    The same IF condition does not give two different error messages.
           #   Why:     Two checks with the same condition are a copy where the condition was not changed.
           #   Not checked: conditions on @ErrorMessage, which is filled in differently before each check.
@@ -97,13 +100,13 @@ jobs:
           # ---- Conditions ----
           #
           # and-or-parentheses
-          #   Files:   the stored procedures.
+          #   Files:   the stored procedures, and the installation scripts' own code.
           #   Rule:    AND and OR are not used side by side in an IF or WHILE condition without parentheses.
           #            The lines that continue the condition (starting with AND or OR) are included, and so is every level of parentheses.
           #   Why:     A condition should be clear and easy to read, without relying on the order in which AND and OR are evaluated.
           #
           # not-parentheses
-          #   Files:   the stored procedures.
+          #   Files:   the stored procedures, and the installation scripts' own code.
           #   Rule:    NOT directly in front of a comparison (NOT @A = 1) is not followed by AND or OR on the same line.
           #            The part that NOT is for is in parentheses: NOT (@A = 1) AND @B = 2, or NOT (@A = 1 AND @B = 2).
           #   Why:     Without the parentheses it is not clear how much of the condition NOT is for.
@@ -112,15 +115,15 @@ jobs:
           # ---- Cursors, GOTO, and loops ----
           #
           # cursor-balance
-          #   Files:   the stored procedures.
+          #   Files:   the stored procedures, and the installation scripts' own code.
           #   Rule:    Every cursor is declared, opened, closed, and deallocated once.
           #
           # goto-labels
-          #   Files:   the stored procedures.
+          #   Files:   the stored procedures, and the installation scripts' own code.
           #   Rule:    Every GOTO goes to a label that exists once, and every label is used by a GOTO.
           #
           # loop-reset
-          #   Files:   the stored procedures.
+          #   Files:   the stored procedures, and the installation scripts' own code.
           #   Rule:    Every @Current variable is set to NULL at the end of the loop, and every @Current table variable is emptied with DELETE.
           #   Why:     A value from one database or index must not be used for the next one.
           #   Exceptions: the variables of the two cursors that run before the loops (parameters and error messages), and @CurrentDelay,
@@ -139,30 +142,30 @@ jobs:
           #            but it does not report one that is used.
           #
           # type-length
-          #   Files:   the stored procedures.
+          #   Files:   the stored procedures, and the installation scripts' own code.
           #   Rule:    char, varchar, nchar, nvarchar, binary, and varbinary always have a length, in the code.
           #            CAST and CONVERT to varchar or nvarchar without a length are also not allowed inside strings (dynamic SQL).
           #   Why:     Without a length, a variable gets 1 character, and CAST and CONVERT cut the value at 30 characters.
           #
           # string-agg
-          #   Files:   the stored procedures.
+          #   Files:   the stored procedures, and the installation scripts' own code.
           #   Rule:    STRING_AGG is not used directly on QUOTENAME. The value is cast to nvarchar(max) first.
           #   Why:     Without the cast the result stops with an error at 8000 bytes.
           #
           # single-row-values
-          #   Files:   the stored procedures.
+          #   Files:   the stored procedures, and the installation scripts' own code.
           #   Rule:    An INSERT of a single row of constants or variables uses VALUES, not SELECT.
           #            SELECT is for rows that come from somewhere (a FROM or an EXECUTE).
           #
           # ---- Strings and commands ----
           #
           # odd-quotes
-          #   Files:   the stored procedures.
+          #   Files:   the stored procedures, and the installation scripts' own code.
           #   Rule:    A line that builds a string with + ' has an even number of single quotes.
           #   Why:     An odd number means that a quote is missing or is one too many.
           #
           # like-escaping
-          #   Files:   the stored procedures.
+          #   Files:   the stored procedures, and the installation scripts' own code.
           #   Rule:    Every line with LIKE REPLACE( escapes the characters [ and _ in the value.
           #   Why:     These are the lines that match the names in @Databases, @Indexes and similar parameters.
           #            A name with [ or _ would otherwise be read as a pattern.
@@ -175,7 +178,7 @@ jobs:
           #   Note:    Only parameters. A database name is checked when the database is processed.
           #
           # dead-error-captures
-          #   Files:   the stored procedures.
+          #   Files:   the stored procedures, and the installation scripts' own code.
           #   Rule:    There is no SET @Error = @@ERROR directly after a RAISERROR with severity 10.
           #   Why:     A RAISERROR with severity 10 sets @@ERROR to 0, so the line would never catch an error.
           #
@@ -267,6 +270,12 @@ jobs:
                       out.append(text[i])
                   i = j
               return "".join(out)
+
+
+          def own_code(text):
+              """Returns an installation script with every stored procedure replaced by spaces: from ALTER PROCEDURE to the GO that ends it.
+              The line breaks are kept, so a line has the same number as in the file."""
+              return re.sub(r"^ALTER PROCEDURE \[dbo\]\.\[\w+\]\r\n.*?^GO\r\n", lambda match: re.sub(r"[^\r\n]", " ", match.group(0)), text, flags=re.M | re.S)
 
 
           def line_number(text, position):
@@ -393,22 +402,25 @@ jobs:
               report("file-format", name, problems)
 
           # ----------------------------------------------------------------------------------------------------
-          # The stored procedures
+          # The stored procedures, and the installation scripts' own code
           # ----------------------------------------------------------------------------------------------------
 
           queue_blocks = {}
           signatures = {}
 
-          for name in PROCEDURES:
-              text = read(name)
+          for name in PROCEDURES + INSTALLERS:
+              own = name in INSTALLERS                # an installation script: only its own code is read here
+              text = own_code(read(name)) if own else read(name)
               code = code_only(text)
               text_lines = text.split("\r\n")
+              shown = name + ", own code" if own else name
               code_lines = code.split("\r\n")
 
               header = re.search(r"ALTER PROCEDURE \[dbo\]\.\[\w+\]\r\n(.*?)\r\nAS\r\n", code, re.S)
               signature = re.findall(r"^ *(@\w+) ", header.group(1), re.M) if header else []
               types = dict(re.findall(r"^ *(@\w+) (\w+)", header.group(1), re.M)) if header else {}
-              signatures[name] = signature
+              if not own:
+                  signatures[name] = signature
 
               # ---- message-form: read every error message ----
 
@@ -432,11 +444,11 @@ jobs:
                       if re.match(r" *IF ", before[start]):
                           condition = " ".join(" ".join(before[start:-1]).split())
                   messages.append((line, condition, expression, last, int(statement.group(2)), int(statement.group(3))))
-              if not messages and not unread:
+              if not own and not messages and not unread:
                   unread.append("No error messages were found.")
-              if not header:
+              if not own and not header:
                   unread.append("The parameters of the stored procedure could not be read.")
-              report("message-form", name, unread)
+              report("message-form", shown, unread)
 
               # ---- message-unique ----
 
@@ -447,11 +459,11 @@ jobs:
                   if key in seen:
                       problems.append("Line %d: the same message as on line %d: %s" % (line, seen[key], expression[:90]))
                   seen.setdefault(key, line)
-              report("message-unique", name, problems)
+              report("message-unique", shown, problems)
 
               # ---- message-state ----
 
-              report("message-state", name, ["Line %d: State is %d, not 1." % (line, state) for line, _, _, _, _, state in messages if state != 1])
+              report("message-state", shown, ["Line %d: State is %d, not 1." % (line, state) for line, _, _, _, _, state in messages if state != 1])
 
               # ---- message-period ----
 
@@ -463,14 +475,14 @@ jobs:
                   ends_with_link = bool(words) and re.match(r"https?://", words[-1])
                   if not ends_with_link and not last.endswith("."):
                       problems.append("Line %d: the message does not end with a period: ...%s" % (line, last[-60:]))
-              report("message-period", name, problems)
+              report("message-period", shown, problems)
 
               # ---- message-space ----
 
               problems = []
               for match in re.finditer(r"' , \d+, \d+\)", text):
                   problems.append("Line %d: a space between the message and the comma." % line_number(text, match.start()))
-              report("message-space", name, problems)
+              report("message-space", shown, problems)
 
               # ---- message-parameters ----
 
@@ -480,7 +492,8 @@ jobs:
                       for parameter in re.findall(r"(?<!@)(@\w+)", string):
                           if parameter not in signature:
                               problems.append("Line %d: the message names %s, which is not a parameter." % (line, parameter))
-              report("message-parameters", name, problems)
+              if not own:
+                  report("message-parameters", name, problems)
 
               # ---- condition-twins ----
 
@@ -490,7 +503,7 @@ jobs:
                       conditions.setdefault(condition, {}).setdefault(expression, line)
               problems = ["Lines %s: the same condition gives more than one message: %s" % (", ".join(map(str, found.values())), condition[:90])
                           for condition, found in conditions.items() if len(found) > 1]
-              report("condition-twins", name, problems)
+              report("condition-twins", shown, problems)
 
               # ---- and-or-parentheses ----
 
@@ -506,7 +519,7 @@ jobs:
                       if mixes_and_or(condition):
                           problems.append("Line %d: AND and OR are mixed without parentheses: %s" % (first + 1, " ".join(text_lines[first].split())[:90]))
                   number += 1
-              report("and-or-parentheses", name, problems)
+              report("and-or-parentheses", shown, problems)
 
               # ---- not-parentheses ----
 
@@ -515,7 +528,7 @@ jobs:
                   for match in re.finditer(r"NOT @\w+ *(?:=|<>|>=|<=|>|<) *(?:@\w+|N?'[^']*'|[\w.()]+)", line):
                       if re.search(r"\s(?:AND|OR)\s", line[match.end():]):
                           problems.append("Line %d: NOT without parentheses, followed by AND or OR: %s" % (number, line.strip()[:90]))
-              report("not-parentheses", name, problems)
+              report("not-parentheses", shown, problems)
 
               # ---- cursor-balance ----
 
@@ -529,7 +542,7 @@ jobs:
                   for cursor in re.findall(r"^ *%s +(\w+) *\r?$" % word, code, re.M):
                       if cursor not in cursors:
                           problems.append("%s %s: the cursor is not declared." % (word, cursor))
-              report("cursor-balance", name, problems)
+              report("cursor-balance", shown, problems)
 
               # ---- goto-labels ----
 
@@ -542,7 +555,7 @@ jobs:
               for label in sorted(set(labels)):
                   if label not in targets:
                       problems.append("The label %s is not used by any GOTO." % label)
-              report("goto-labels", name, problems)
+              report("goto-labels", shown, problems)
 
               # ---- loop-reset ----
 
@@ -552,26 +565,26 @@ jobs:
               emptied = set(re.findall(r"DELETE(?: FROM)? (@Current\w+)", code))
               problems = ["%s is not set to NULL at the end of the loop." % variable for variable in sorted(variables - cleared)]
               problems += ["%s is not emptied with DELETE at the end of the loop." % table for table in sorted(tables - emptied)]
-              report("loop-reset", name, problems)
+              report("loop-reset", shown, problems)
 
               # ---- type-length ----
 
               problems = []
-              for match in re.finditer(r"\b(n?varchar|n?char|varbinary|binary)\b\]?(?! *\()", code, re.I):
+              for match in re.finditer(r"\b(n?varchar|n?char|varbinary|binary)\b(?!\]? *\()", code, re.I):
                   problems.append("Line %d: %s without a length." % (line_number(code, match.start()), match.group(1)))
               for number, line in enumerate(text_lines, 1):
                   if re.search(r"AS n?varchar\)", line, re.I) or re.search(r"CONVERT\(n?varchar[,)]", line, re.I):
                       problem = "Line %d: CAST or CONVERT without a length." % number
                       if not any(found.startswith("Line %d:" % number) for found in problems):
                           problems.append(problem)
-              report("type-length", name, problems)
+              report("type-length", shown, problems)
 
               # ---- string-agg ----
 
               problems = []
               for match in re.finditer(r"\bSTRING_AGG *\( *QUOTENAME\b", text, re.I):
                   problems.append("Line %d: STRING_AGG on QUOTENAME without a CAST to nvarchar(max)." % line_number(text, match.start()))
-              report("string-agg", name, problems)
+              report("string-agg", shown, problems)
 
               # ---- single-row-values ----
 
@@ -591,13 +604,13 @@ jobs:
                   if re.search(r"\bFROM\b", select.group(1)) or "EXECUTE" in select.group(1):
                       continue
                   problems.append("Line %d: a single row is inserted with SELECT: %s" % (number + 2, text_lines[number + 1].strip()[:80]))
-              report("single-row-values", name, problems)
+              report("single-row-values", shown, problems)
 
               # ---- odd-quotes ----
 
               problems = ["Line %d: an odd number of single quotes: %s" % (number, line.strip()[:80])
                           for number, line in enumerate(text_lines, 1) if "+ '" in line and line.count("'") % 2]
-              report("odd-quotes", name, problems)
+              report("odd-quotes", shown, problems)
 
               # ---- like-escaping ----
 
@@ -608,7 +621,7 @@ jobs:
                       underscores = "'_','[_]'" in line or "''_'',''[_]''" in line
                       if not (brackets and underscores):
                           problems.append("Line %d: LIKE REPLACE( without escaping of [ and _: %s" % (number, line.strip()[:80]))
-              report("like-escaping", name, problems)
+              report("like-escaping", shown, problems)
 
               # ---- quote-guards ----
 
@@ -625,18 +638,19 @@ jobs:
                           problem = "%s is put inside double quotes in a command (line %d), and has no check for a double quote." % (parameter, number)
                           if not any(found.startswith(parameter + " ") for found in problems):
                               problems.append(problem)
-              report("quote-guards", name, problems)
+              if not own:
+                  report("quote-guards", name, problems)
 
               # ---- dead-error-captures ----
 
               problems = []
               for match in re.finditer(r"RAISERROR\('%s',10,1,@\w+\) WITH NOWAIT\r\n *SET @Error = @@ERROR", text):
                   problems.append("Line %d: SET @Error = @@ERROR after a RAISERROR with severity 10." % (line_number(text, match.start()) + 1))
-              report("dead-error-captures", name, problems)
+              report("dead-error-captures", shown, problems)
 
               # ---- parameter-logging ----
 
-              if name != "CommandExecute.sql":
+              if not own and name != "CommandExecute.sql":
                   problems = []
                   logged = re.findall(r"INSERT INTO @Parameters \(\[Name\], Value\w+\) VALUES\('(@\w+)', (@\w+)\)", text)
                   for parameter, variable in logged:
