@@ -39,8 +39,12 @@ jobs:
           # (the checksums go live only after the files they describe are in place).
           FILES="CommandLog.sql Queue.sql QueueDatabase.sql CommandExecute.sql DatabaseBackup.sql DatabaseIntegrityCheck.sql IndexOptimize.sql MaintenanceSolutionAzureSQLDatabase.sql MaintenanceSolution.sql SHA256SUMS.txt"
 
-          # Explicit FTPS (AUTH TLS) on port 21
-          SETTINGS="set ftp:ssl-force true; set ftp:ssl-protect-data true; set ssl:verify-certificate true; set net:max-retries 2; set net:timeout 60"
+          DOWNLOAD_DIR="$RUNNER_TEMP/downloaded"   # the files downloaded from the server, for the comparison
+
+          # Explicit FTPS (AUTH TLS) on port 21.
+          # cmd:fail-exit makes lftp stop at the first command that fails, so that a failure is never hidden by the
+          # commands after it.
+          SETTINGS="set ftp:ssl-force true; set ftp:ssl-protect-data true; set ssl:verify-certificate true; set net:max-retries 2; set net:timeout 60; set cmd:fail-exit true"
 
           # The password is read from the LFTP_PASSWORD environment variable, keeping it off the command line and out of the process table.
           run_lftp () {
@@ -50,25 +54,41 @@ jobs:
           # Two-phase upload.
           # Phase 1 uploads ALL files under temporary names.
           # Phase 2 renames the temp files into place.
-          UPLOAD=""
+          PUT=""
+          RENAME=""
           for f in $FILES; do
-            UPLOAD="$UPLOAD put $f -o $REMOTE_DIR/$f.tmp;"
-          done
-          for f in $FILES; do
-            UPLOAD="$UPLOAD mv $REMOTE_DIR/$f.tmp $REMOTE_DIR/$f;"
+            PUT="$PUT put $f -o $REMOTE_DIR/$f.tmp;"
+            RENAME="$RENAME mv $REMOTE_DIR/$f.tmp $REMOTE_DIR/$f;"
           done
 
-          # Verification: list the files on the server and compare each size, byte for byte, against the file in the repository.
-          verify () {
-            LISTING=$(run_lftp "cls -s --block-size=1 $REMOTE_DIR/*.sql $REMOTE_DIR/SHA256SUMS.txt") || return 1
+          # Comparison: download the files from the server and compare each one, byte for byte, with the file in the repository.
+          # $1 is the ending of the names on the server: ".tmp" for the temp files, nothing for the files in place.
+          compare () {
+            rm -rf "$DOWNLOAD_DIR"
+            mkdir -p "$DOWNLOAD_DIR"
+            GET=""
             for f in $FILES; do
-              LOCAL=$(stat -c %s "$f")
-              REMOTE=$(printf '%s\n' "$LISTING" | grep "/$f\$" | awk '{print $1}')
-              if [ "$LOCAL" != "$REMOTE" ]; then
-                echo "VERIFY FAILED: $f is $LOCAL bytes in the repo but ${REMOTE:-missing} on the server"
+              GET="$GET get $REMOTE_DIR/$f$1 -o $DOWNLOAD_DIR/$f;"
+            done
+            run_lftp "${GET%;}" || return 1
+            for f in $FILES; do
+              if ! cmp -s "$f" "$DOWNLOAD_DIR/$f"; then
+                echo "VERIFY FAILED: $f$1 on the server is not the same as $f in the repository"
                 return 1
               fi
-              echo "Verified $f ($LOCAL bytes)"
+            done
+            return 0
+          }
+
+          # The temp files are compared before they are renamed, so that a file that was damaged in the upload never goes live.
+          # The files in place are compared after the rename, to verify the result.
+          deploy () {
+            run_lftp "${PUT%;}" || return 1
+            compare ".tmp" || return 1
+            run_lftp "${RENAME%;}" || return 1
+            compare "" || return 1
+            for f in $FILES; do
+              echo "Verified $f ($(stat -c %s "$f") bytes)"
             done
             return 0
           }
@@ -76,7 +96,7 @@ jobs:
           # Try the whole upload-and-verify up to 3 times
           for attempt in 1 2 3; do
             echo "=== Upload attempt $attempt of 3 ==="
-            if run_lftp "$UPLOAD" && verify; then
+            if deploy; then
               echo "Deploy succeeded and verified."
               exit 0
             fi
