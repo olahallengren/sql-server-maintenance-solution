@@ -2,13 +2,13 @@ name: Test website
 
 # Builds the website on a web server on the runner and tests it.
 # The web server is Apache, with the .htaccess file from the website folder, so the server-side includes, the headers, the redirects and the error pages work as they do on the live site.
-# The website is built from the website folder and the scripts in the repository, in the same way as the three deploy workflows put them on the live site.
+# The website is built from the website folder and the scripts in the repository, in the same way as the four deploy workflows put them on the live site.
 # The scripts for older SQL Server versions come from the tags sql-server-2005 and sql-server-2008-2016.
-# The misc scripts are on the live site only, so the links to them are not tested.
+# The misc scripts come from the misc folder.
 # The pages and the style sheet are also checked for valid HTML and CSS, with the checker that validator.w3.org uses.
 # Nothing is uploaded and the live site is not contacted.
-# The files in the website folder are first checked against the rules of "Deploy pages to website", so that a file that the deploy would refuse is found before the merge.
-# The test runs for a pull request to main, when the website folder, MaintenanceSolution.sql or this workflow file is changed. It does not run again after the merge.
+# The files in the website folder and the misc folder are first checked against the rules of "Deploy pages to website" and "Deploy misc scripts to website", so that a file that a deploy would refuse is found before the merge.
+# The test runs for a pull request to main, when the website folder, the misc folder, MaintenanceSolution.sql or this workflow file is changed. It does not run again after the merge.
 # The scripts are part of the test because they link to the pages, for example in the error messages.
 # It can also be started manually. The branch to test is selected when it is started.
 
@@ -18,6 +18,7 @@ on:
       - main
     paths:                        # only when one of these files is changed
       - website/**
+      - misc/**
       - MaintenanceSolution.sql   # the scripts link to the pages, and every change to a script changes this file
       - .github/workflows/test-website.yml
   workflow_dispatch:              # adds a manual "Run workflow" button, handy for testing
@@ -62,6 +63,20 @@ jobs:
           fi
           echo "The $(find website -type f | wc -l) files in the website folder can be deployed."
 
+          # The same rule as in "Deploy misc scripts to website". The misc folder can only have scripts, directly in the
+          # folder. A file name can only have letters, digits, dots, hyphens and underscores, and it must end in .sql.
+          NOT_ACCEPTED=$(cd misc && find . -mindepth 1 | sed 's|^\./||' | { grep -vE '^[A-Za-z0-9._-]+\.sql$' || true; })
+          if [ -n "$NOT_ACCEPTED" ]; then
+            echo "These files in the misc folder cannot be deployed:"
+            printf '%s\n' "$NOT_ACCEPTED"
+            exit 1
+          fi
+          if [ -z "$(ls misc)" ]; then
+            echo "There are no scripts in the misc folder."
+            exit 1
+          fi
+          echo "The $(ls misc | wc -l) scripts in the misc folder can be deployed."
+
       - name: Install Apache
         run: |
           set -euo pipefail
@@ -101,6 +116,10 @@ jobs:
               fi
             done
           done
+
+          # The misc scripts come from the misc folder. These are the files that "Deploy misc scripts to website" uploads.
+          sudo mkdir -p "$SITE_ROOT/scripts/misc"
+          sudo cp misc/*.sql "$SITE_ROOT/scripts/misc/"
 
           sudo chmod -R a+rX "$SITE_ROOT"
           echo "The website has $(find "$SITE_ROOT" -type f | wc -l) files."
@@ -204,9 +223,6 @@ jobs:
           ROOT = os.environ["SITE_ROOT"]
           HOST = "localhost"
           LIVE = "ola.hallengren.com"      # an address on the live site is tested as the same address on the test server
-
-          # Folders that are on the live site but not in the repository. A link to a file in one of them cannot be tested here.
-          ONLY_ON_LIVE_SITE = ("/scripts/misc/",)
 
           failures = []
           sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -336,14 +352,9 @@ jobs:
               path = (parts.path or "/") + ("?" + parts.query if parts.query else "")
               return "site", path, urllib.parse.unquote(parts.fragment)
 
-          only_on_live_site = set()
-
           def problem_with(path, anchor):
               # Returns None when the address works, and otherwise what is wrong with it.
               status, headers, body = get(path)
-              if status == 404 and path.startswith(ONLY_ON_LIVE_SITE):
-                  only_on_live_site.add(path)
-                  return None
               if status != 200:
                   return "returns %d" % status
               if anchor and header(headers, "content-type").startswith("text/html") and anchor not in page_of(path).anchors:
@@ -463,7 +474,6 @@ jobs:
                   for problem in sorted(set(problems)):
                       fail("/%s: %s" % (name, problem))
           ok("%d different addresses on the website were tested." % len(tested))
-          print("       %d links to the misc scripts were not tested, because those scripts are not in the repository." % len(only_on_live_site))
           print("       %d links to other websites were not tested." % len(external))
 
           # ---------------------------------------------------------------------------------------------------

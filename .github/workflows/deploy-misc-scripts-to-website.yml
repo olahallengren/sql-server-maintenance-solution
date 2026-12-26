@@ -1,0 +1,154 @@
+name: Deploy misc scripts to website
+
+# Uploads the misc scripts to the website over FTPS whenever a file in the misc folder is changed on main.
+# The misc scripts are in the misc folder in the repository and in the misc folder in the scripts folder on the website.
+# It works the same way as "Deploy scripts to website": every script is uploaded under a temporary name, downloaded
+# again and compared, byte for byte, with the script in the repository, and then renamed into place.
+# Only one deploy runs at a time. A run for an older commit, when main has newer misc scripts, does not upload anything,
+# so an older version never replaces a newer one on the website.
+# Nothing is deleted on the website. A script that is removed from the misc folder has to be removed on the website by hand.
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - misc/**
+  workflow_dispatch:              # adds a manual "Run workflow" button; it uploads the misc scripts that are on main
+
+permissions:
+  contents: read         # the workflow only reads the repository
+
+concurrency:
+  group: deploy-misc-scripts-to-website   # one deploy at a time; a second one waits for the first
+  cancel-in-progress: false
+
+env:
+  REMOTE_DIR: "/public_html/scripts/misc"   # misc folder on the server
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'   # a manual run from another branch is skipped
+    runs-on: ubuntu-latest
+    timeout-minutes: 20           # stops a job that hangs, so that it does not keep the next deploy waiting
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+
+      - name: Install lftp (FTPS client)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq lftp
+
+      - name: Upload files over FTPS
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          LFTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+        run: |
+          set -u
+
+          # A run uploads the misc scripts of its own commit. A run that is started again later, or that has waited for
+          # another run, can be for an older commit than the one that main has now. Its scripts would replace a newer
+          # version on the website, so such a run is stopped here, before anything is uploaded.
+          # Only the misc folder is compared, so a later commit that did not change it does not stop the run.
+          if ! git fetch --quiet --depth 1 origin main; then
+            echo "The latest commit on main could not be fetched from GitHub."
+            exit 1
+          fi
+          RESULT=0
+          git diff --quiet HEAD FETCH_HEAD -- misc || RESULT=$?
+          if [ "$RESULT" -eq 1 ]; then
+            echo "::notice::Nothing was uploaded. This run is for an older commit, and main has newer misc scripts. They are uploaded by the run for the newer commit, or by a manual start of this workflow."
+            exit 0
+          fi
+          if [ "$RESULT" -ne 0 ]; then
+            echo "The misc scripts of this run could not be compared with the misc scripts on main."
+            exit 1
+          fi
+
+          # The misc folder can only have scripts, directly in the folder. A file name can only have letters, digits,
+          # dots, hyphens and underscores, and it must end in .sql.
+          # "Test website" checks the same rule before the merge.
+          NOT_ACCEPTED=$(cd misc && find . -mindepth 1 | sed 's|^\./||' | { grep -vE '^[A-Za-z0-9._-]+\.sql$' || true; })
+          if [ -n "$NOT_ACCEPTED" ]; then
+            echo "These files in the misc folder cannot be deployed:"
+            printf '%s\n' "$NOT_ACCEPTED"
+            exit 1
+          fi
+
+          # Every script in the misc folder is uploaded.
+          FILES=$(cd misc && ls | sort | xargs)
+          if [ -z "$FILES" ]; then
+            echo "There are no scripts in the misc folder."
+            exit 1
+          fi
+
+          DOWNLOAD_DIR="$RUNNER_TEMP/downloaded"   # the files downloaded from the server, for the comparison
+
+          # Explicit FTPS (AUTH TLS) on port 21.
+          # cmd:fail-exit makes lftp stop at the first command that fails, so that a failure is never hidden by the
+          # commands after it.
+          SETTINGS="set ftp:ssl-force true; set ftp:ssl-protect-data true; set ssl:verify-certificate true; set net:max-retries 2; set net:timeout 60; set cmd:fail-exit true"
+
+          # The password is read from the LFTP_PASSWORD environment variable, keeping it off the command line and out of the process table.
+          run_lftp () {
+            lftp -p 21 --env-password -u "$FTP_USERNAME" -e "$SETTINGS; $1; bye" "$FTP_SERVER"
+          }
+
+          # Two-phase upload.
+          # Phase 1 uploads ALL files under temporary names.
+          # Phase 2 renames the temp files into place.
+          # The misc folder is made first. -f makes mkdir accept a folder that is already there.
+          PUT="mkdir -p -f $REMOTE_DIR;"
+          RENAME=""
+          for f in $FILES; do
+            PUT="$PUT put misc/$f -o $REMOTE_DIR/$f.tmp;"
+            RENAME="$RENAME mv $REMOTE_DIR/$f.tmp $REMOTE_DIR/$f;"
+          done
+
+          # Comparison: download the files from the server and compare each one, byte for byte, with the file in the repository.
+          # $1 is the ending of the names on the server: ".tmp" for the temp files, nothing for the files in place.
+          compare () {
+            rm -rf "$DOWNLOAD_DIR"
+            mkdir -p "$DOWNLOAD_DIR"
+            GET=""
+            for f in $FILES; do
+              GET="$GET get $REMOTE_DIR/$f$1 -o $DOWNLOAD_DIR/$f;"
+            done
+            run_lftp "${GET%;}" || return 1
+            for f in $FILES; do
+              if ! cmp -s "misc/$f" "$DOWNLOAD_DIR/$f"; then
+                echo "VERIFY FAILED: misc/$f$1 on the server is not the same as misc/$f in the repository"
+                return 1
+              fi
+            done
+            return 0
+          }
+
+          # The temp files are compared before they are renamed, so that a file that was damaged in the upload never goes live.
+          # The files in place are compared after the rename, to verify the result.
+          deploy () {
+            run_lftp "${PUT%;}" || return 1
+            compare ".tmp" || return 1
+            run_lftp "${RENAME%;}" || return 1
+            compare "" || return 1
+            for f in $FILES; do
+              echo "Verified misc/$f ($(stat -c %s "misc/$f") bytes)"
+            done
+            return 0
+          }
+
+          # Try the whole upload-and-verify up to 3 times
+          for attempt in 1 2 3; do
+            echo "=== Upload attempt $attempt of 3 ==="
+            if deploy; then
+              echo "Deploy succeeded and verified."
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Attempt $attempt failed - waiting 120 seconds before retrying."
+              sleep 120
+            fi
+          done
+
+          echo "All attempts failed. The website may be behind or partially updated. When the host is reachable, start this workflow manually (Run workflow); that uploads the misc scripts that are on main."
+          exit 1
