@@ -1,13 +1,10 @@
 name: Deploy scripts for older SQL Server versions to website
 
-# Verifies that the scripts for the older SQL Server versions on the website are the same as in the repository,
-# and uploads a script over FTPS if it is missing on the website.
+# Uploads the scripts for the older SQL Server versions to the website over FTPS.
 # The scripts of an older version are in a tag in the repository and in a folder with the same name on the website:
 # sql-server-2005 and sql-server-2008-2016. There is one job for each version.
-# Every script that is on the website is downloaded and compared, byte for byte, with the script in the tag.
-# A script that is on the website is never replaced, and nothing is ever deleted on the server.
-# If a script of a version is not the same on the website as in the tag, nothing is uploaded for that version
-# and its job fails.
+# It works the same way as "Deploy scripts to website": every script is uploaded under a temporary name, downloaded
+# again and compared, byte for byte, with the script in the tag, and then renamed into place.
 # The workflow is started manually.
 
 on:
@@ -45,7 +42,7 @@ jobs:
       - name: Install lftp (FTPS client)
         run: sudo apt-get update -qq && sudo apt-get install -y -qq lftp
 
-      - name: Verify the scripts on the website and upload the missing ones over FTPS
+      - name: Upload files over FTPS
         env:
           FTP_SERVER: ${{ secrets.FTP_SERVER }}
           FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
@@ -56,10 +53,8 @@ jobs:
           # The scripts of the version. Upload order: components first, then the installer.
           FILES="CommandLog.sql Queue.sql QueueDatabase.sql CommandExecute.sql DatabaseBackup.sql DatabaseIntegrityCheck.sql IndexOptimize.sql MaintenanceSolution.sql"
 
-          TAG_DIR="$RUNNER_TEMP/tag"             # the scripts from the tag
-          SERVER_DIR="$RUNNER_TEMP/server"       # the scripts downloaded from the server
-          UPLOADED_DIR="$RUNNER_TEMP/uploaded"   # the uploaded scripts, downloaded again
-          TOTAL=$(echo "$FILES" | wc -w)
+          TAG_DIR="$RUNNER_TEMP/tag"               # the scripts from the tag
+          DOWNLOAD_DIR="$RUNNER_TEMP/downloaded"   # the files downloaded from the server, for the comparison
 
           # Get the scripts from the tag.
           if ! git fetch --quiet --depth 1 origin "+refs/tags/$VERSION:refs/tags/$VERSION"; then
@@ -80,7 +75,7 @@ jobs:
             echo "The scripts in the tag $VERSION are not the expected ones: $IN_TAG"
             exit 1
           fi
-          echo "Tag $VERSION: commit $(git rev-parse --short "refs/tags/$VERSION^{commit}"), $TOTAL scripts"
+          echo "Tag $VERSION: commit $(git rev-parse --short "refs/tags/$VERSION^{commit}"), $(echo "$FILES" | wc -w) scripts"
 
           # Explicit FTPS (AUTH TLS) on port 21.
           # cmd:fail-exit makes lftp stop at the first command that fails, so that a failure is never hidden by the
@@ -92,133 +87,55 @@ jobs:
             lftp -p 21 --env-password -u "$FTP_USERNAME" -e "$SETTINGS; $1; bye" "$FTP_SERVER"
           }
 
-          # Check: lists the scripts folder on the server, downloads the scripts of the version that are there,
-          # and compares each one, byte for byte, with the script in the tag.
-          # After the check, MISSING has the scripts that are not on the server, FOLDER_MISSING says if the folder of
-          # the version is not on the server, and DIFFERENT has the scripts that are on the server but are not the
-          # same as in the tag.
-          # A script counts as missing only when a listing of the server shows that it is not there.
-          # The check returns 1 if the server could not be read.
-          check () {
-            MISSING=""
-            FOLDER_MISSING=false
-            DIFFERENT=""
-            rm -rf "$SERVER_DIR"
-            mkdir -p "$SERVER_DIR"
+          # Two-phase upload.
+          # Phase 1 uploads ALL files under temporary names.
+          # Phase 2 renames the temp files into place.
+          # The folder of the version is made first. -f makes mkdir accept a folder that is already there.
+          PUT="mkdir -p -f $REMOTE_DIR/$VERSION;"
+          RENAME=""
+          for f in $FILES; do
+            PUT="$PUT put $TAG_DIR/$f -o $REMOTE_DIR/$VERSION/$f.tmp;"
+            RENAME="$RENAME mv $REMOTE_DIR/$VERSION/$f.tmp $REMOTE_DIR/$VERSION/$f;"
+          done
 
-            # One listing of the scripts folder and of the folders in it. A folder has a slash at the end.
-            LISTING=$(run_lftp "find -d 3 $REMOTE_DIR") || return 1
-            LISTING=$(printf '%s\n' "$LISTING" | sed "s|^$REMOTE_DIR/||")
-
-            # MaintenanceSolution.sql of the current version is always in the scripts folder. A listing without it is not trusted.
-            if ! printf '%s\n' "$LISTING" | grep -q -x -F "MaintenanceSolution.sql"; then
-              echo "The listing of $REMOTE_DIR does not have MaintenanceSolution.sql. The listing is not trusted."
-              return 1
-            fi
-
-            if ! printf '%s\n' "$LISTING" | grep -q -x -F "$VERSION/"; then
-              FOLDER_MISSING=true
-            fi
-
-            # Download the scripts that are on the server.
-            DOWNLOAD=""
+          # Comparison: download the files from the server and compare each one, byte for byte, with the script in the tag.
+          # $1 is the ending of the names on the server: ".tmp" for the temp files, nothing for the files in place.
+          compare () {
+            rm -rf "$DOWNLOAD_DIR"
+            mkdir -p "$DOWNLOAD_DIR"
+            GET=""
             for f in $FILES; do
-              if printf '%s\n' "$LISTING" | grep -q -x -F "$VERSION/$f"; then
-                DOWNLOAD="$DOWNLOAD get $REMOTE_DIR/$VERSION/$f -o $SERVER_DIR/$f;"
-              else
-                MISSING="$MISSING $f"
-              fi
+              GET="$GET get $REMOTE_DIR/$VERSION/$f$1 -o $DOWNLOAD_DIR/$f;"
             done
-            if [ -n "$DOWNLOAD" ]; then
-              run_lftp "${DOWNLOAD%;}" || return 1
-            fi
-
-            # Compare each script with the script in the tag.
+            run_lftp "${GET%;}" || return 1
             for f in $FILES; do
-              case " $MISSING " in
-                *" $f "*)
-                  echo "MISSING    $VERSION/$f"
-                  continue
-                  ;;
-              esac
-              if [ ! -f "$SERVER_DIR/$f" ]; then
-                echo "$VERSION/$f is on the server, but it could not be downloaded."
+              if ! cmp -s "$TAG_DIR/$f" "$DOWNLOAD_DIR/$f"; then
+                echo "VERIFY FAILED: $VERSION/$f$1 on the server is not the same as $f in the tag $VERSION"
                 return 1
               fi
-              if cmp -s "$TAG_DIR/$f" "$SERVER_DIR/$f"; then
-                echo "OK         $VERSION/$f ($(stat -c %s "$TAG_DIR/$f") bytes)"
-              else
-                echo "DIFFERENT  $VERSION/$f ($(stat -c %s "$TAG_DIR/$f") bytes in the tag, $(stat -c %s "$SERVER_DIR/$f") bytes on the server)"
-                DIFFERENT="$DIFFERENT $f"
-              fi
-            done
-
-            # Other files in the folder are only shown. They are not an error.
-            OTHER=$(printf '%s\n' "$LISTING" | sed -n "s|^$VERSION/\(..*\)|\1|p" | { grep -v -x -F -f <(echo "$FILES" | tr ' ' '\n') || true; } | paste -s -d ',' - | sed 's/,/, /g')
-            if [ -n "$OTHER" ]; then
-              echo "NOTE       $VERSION: also on the server, not in the tag: $OTHER"
-            fi
-            return 0
-          }
-
-          # Upload: each missing script is uploaded under a temporary name and downloaded again.
-          # Only when every downloaded copy is the same as the script in the tag are the files renamed into place.
-          upload () {
-            rm -rf "$UPLOADED_DIR"
-            mkdir -p "$UPLOADED_DIR"
-            COMMANDS=""
-            if [ "$FOLDER_MISSING" = "true" ]; then
-              COMMANDS="mkdir -p $REMOTE_DIR/$VERSION;"
-            fi
-            for f in $MISSING; do
-              COMMANDS="$COMMANDS put $TAG_DIR/$f -o $REMOTE_DIR/$VERSION/$f.tmp;"
-            done
-            for f in $MISSING; do
-              COMMANDS="$COMMANDS get $REMOTE_DIR/$VERSION/$f.tmp -o $UPLOADED_DIR/$f;"
-            done
-            run_lftp "${COMMANDS%;}" || return 1
-
-            for f in $MISSING; do
-              if ! cmp -s "$TAG_DIR/$f" "$UPLOADED_DIR/$f"; then
-                echo "UPLOAD FAILED: the uploaded copy of $VERSION/$f is not the same as the script in the tag. It is left on the server as $VERSION/$f.tmp."
-                return 1
-              fi
-            done
-
-            COMMANDS=""
-            for f in $MISSING; do
-              COMMANDS="$COMMANDS mv $REMOTE_DIR/$VERSION/$f.tmp $REMOTE_DIR/$VERSION/$f;"
-            done
-            UPLOADED=true
-            run_lftp "${COMMANDS%;}" || return 1
-            for f in $MISSING; do
-              echo "UPLOADED   $VERSION/$f"
             done
             return 0
           }
 
-          # Try the whole check-upload-check up to 3 times.
-          UPLOADED=false
+          # The temp files are compared before they are renamed, so that a file that was damaged in the upload never goes live.
+          # The files in place are compared after the rename, to verify the result.
+          deploy () {
+            run_lftp "${PUT%;}" || return 1
+            compare ".tmp" || return 1
+            run_lftp "${RENAME%;}" || return 1
+            compare "" || return 1
+            for f in $FILES; do
+              echo "Verified $VERSION/$f ($(stat -c %s "$TAG_DIR/$f") bytes)"
+            done
+            return 0
+          }
+
+          # Try the whole upload-and-verify up to 3 times
           for attempt in 1 2 3; do
-            echo "=== Attempt $attempt of 3 ==="
-            if check; then
-              if [ -n "$DIFFERENT" ]; then
-                echo "FAILED: these scripts of $VERSION on the server are not the same as in the tag:$DIFFERENT"
-                echo "They are left as they are on the server."
-                if [ "$UPLOADED" = "false" ]; then
-                  echo "No script was uploaded."
-                fi
-                exit 1
-              fi
-              if [ -z "$MISSING" ]; then
-                echo "All $TOTAL scripts of $VERSION on the server are the same as in the tag."
-                exit 0
-              fi
-              echo "Uploading the missing scripts."
-              if upload && check && [ -z "$MISSING" ] && [ -z "$DIFFERENT" ]; then
-                echo "The missing scripts are uploaded. All $TOTAL scripts of $VERSION on the server are the same as in the tag."
-                exit 0
-              fi
+            echo "=== Upload attempt $attempt of 3 ==="
+            if deploy; then
+              echo "Deploy succeeded and verified."
+              exit 0
             fi
             if [ "$attempt" -lt 3 ]; then
               echo "Attempt $attempt failed - waiting 120 seconds before retrying."
@@ -226,5 +143,5 @@ jobs:
             fi
           done
 
-          echo "All attempts failed. See the messages above, and run this workflow again when the cause is fixed."
+          echo "All attempts failed. The website may be behind or partially updated; re-run this workflow when the host is reachable to make it consistent."
           exit 1
