@@ -1,5 +1,7 @@
+build/** -text
 *.sql linguist-language=TSQL -text
 website/** -text
+build export-ignore
+.gitattributes export-ignore
 .github export-ignore
 website export-ignore
-.gitattributes export-ignore
