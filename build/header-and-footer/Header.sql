@@ -52,8 +52,8 @@ END
 
 IF OBJECT_ID('tempdb..#Config') IS NOT NULL DROP TABLE #Config
 
-CREATE TABLE #Config ([Name] nvarchar(max),
-                      [Value] nvarchar(max))
+CREATE TABLE #Config ([Name] nvarchar(max) COLLATE DATABASE_DEFAULT,
+                      [Value] nvarchar(max) COLLATE DATABASE_DEFAULT)
 
 INSERT INTO #Config ([Name], [Value]) VALUES('CreateJobs', @CreateJobs)
 INSERT INTO #Config ([Name], [Value]) VALUES('BackupDirectory', @BackupDirectory)
