@@ -105,6 +105,8 @@
 </table>
 <p>DatabaseBackup uses the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/backup-transact-sql">BACKUP</a> command: BACKUP DATABASE for the full backup, BACKUP DATABASE WITH DIFFERENTIAL for the differential backup, and BACKUP LOG for the transaction log backup.</p>
 
+<p>On Azure SQL Managed Instance, only copy-only full backups are supported.</p>
+
 <h3 id="Verify">Verify</h3>
 <p>Verify the backup.</p>
 <table>
@@ -491,7 +493,7 @@
 <p>The NoRecovery option in DatabaseBackup uses the NORECOVERY option in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/backup-transact-sql">BACKUP</a> command.</p>
 
 <h3 id="URL">URL</h3>
-<p>Specify the URL for backup to Azure Blob Storage or S3-compatible storage. The URL has to start with https:// for Azure Blob Storage, and with s3:// for S3-compatible storage.</p>
+<p>Specify the URL for backup to Azure Blob Storage or S3-compatible storage. The URL has to start with https:// for Azure Blob Storage, and with s3:// for S3-compatible storage. If you specify multiple URLs, then the backup files are striped evenly across the URLs. Specify multiple URLs by using the comma (,).</p>
 <p>The URL option in DatabaseBackup uses the URL option in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/backup-transact-sql">BACKUP</a> command.</p>
 
 <h3 id="Credential">Credential</h3>
@@ -535,7 +537,7 @@
 </table>
 
 <h3 id="MirrorURL">MirrorURL</h3>
-<p>Specify the URL for a mirrored backup to Azure Blob Storage or S3-compatible storage.</p>
+<p>Specify one or more URLs for a mirrored backup to Azure Blob Storage or S3-compatible storage.</p>
 <p>The MirrorURL option in DatabaseBackup uses the MIRROR TO URL option in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/backup-transact-sql">BACKUP</a> command.</p>
 
 <!--#include virtual="includes/availability-groups.html" -->
