@@ -32,6 +32,7 @@ jobs:
   deploy:
     if: github.ref == 'refs/heads/main'   # a manual run from another branch is skipped
     runs-on: ubuntu-latest
+    timeout-minutes: 20           # stops a job that hangs, so that it does not keep the next deploy waiting
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
