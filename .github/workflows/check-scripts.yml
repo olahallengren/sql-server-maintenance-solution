@@ -97,7 +97,7 @@ jobs:
           fi
 
           if [ "$NEW" = "$OLD" ]; then
-            # Only the scripts in the root directory are compared. The header and the footer in the build directory can be changed without a new build.
+            # Only the scripts in the root directory are compared. A change to the header or the footer in the build directory is caught by the installers job.
             if git diff --quiet "$BASE" -- ':(glob)*.sql'; then
               echo "The scripts have not changed. Version timestamp $NEW."
               exit 0
@@ -121,19 +121,25 @@ jobs:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
 
-      - name: Check that the installation scripts contain the same code as the separate scripts
+      - name: Check that the installation scripts are the header, the separate scripts and the footer
         run: |
           python3 - << 'EOF'
+          import re
           import sys
 
           BOM = b"\xef\xbb\xbf"
+          CRLF = b"\r\n"
+          DIRECTORY = "build/header-and-footer/"
 
-          # Which separate scripts each installation script is built from, in order.
+          # Which files each installation script is built from, in order. This is the same order as in build/MaintenanceSolution.ps1.
           INSTALLERS = {
               "MaintenanceSolution.sql": [
+                  DIRECTORY + "Header.sql",
                   "CommandLog.sql", "CommandExecute.sql", "DatabaseBackup.sql",
-                  "DatabaseIntegrityCheck.sql", "IndexOptimize.sql"],
+                  "DatabaseIntegrityCheck.sql", "IndexOptimize.sql",
+                  DIRECTORY + "Footer.sql"],
               "MaintenanceSolutionAzureSQLDatabase.sql": [
+                  DIRECTORY + "HeaderAzureSQLDatabase.sql",
                   "CommandLog.sql", "CommandExecute.sql",
                   "DatabaseIntegrityCheck.sql", "IndexOptimize.sql"],
           }
@@ -142,37 +148,98 @@ jobs:
               data = open(path, "rb").read()
               return data[len(BOM):] if data.startswith(BOM) else data
 
-          def body(path):
+          def lines(data):
+              # Split into lines the same way as Get-Content in the build: on CRLF, a bare line feed or a bare carriage return.
+              result = re.split(rb"\r\n|\n|\r", data)
+              if result[-1] == b"":
+                  result.pop()            # the file ends with a line terminator, so there is no line after it
+              return result
+
+          def script(path):
               # The separate scripts have one line terminator appended after they have been merged into the installation scripts, so the merged copy is the file without it.
-              return read(path).rstrip(b"\r\n")
+              data = read(path)
+              return lines(data[:-len(CRLF)] if data.endswith(CRLF) else data)
+
+          def header_or_footer(path, timestamp):
+              # The header and the footer go through the same steps as in the build:
+              # the version timestamp is written after the first "Version: ", tabs are replaced by two spaces, and trailing spaces are removed.
+              data = CRLF.join(lines(read(path)))
+              index = data.find(b"Version: ")
+              if index >= 0 and timestamp is not None:
+                  index += len(b"Version: ")
+                  data = data[:index] + timestamp + data[index + len(timestamp):]
+              data = data.replace(b"\t", b"  ")
+              data = data.replace(b", OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF", b"")
+              return [line.rstrip(b" ") for line in data.split(CRLF)]
+
+          def show(line):
+              text = line.decode("utf-8", "replace")
+              return text if len(text) <= 150 else text[:150] + "..."
 
           failures = 0
-          for installer, objects in INSTALLERS.items():
-              data = read(installer)
+          for installer, parts in INSTALLERS.items():
+              data = open(installer, "rb").read()
               print("%s (%d bytes)" % (installer, len(data)))
-              position = None
-              for name in objects:
-                  part = body(name)
-                  found = data.find(part)
-                  if found < 0:
-                      print("  FAIL %s: the code is not in the installation script" % name)
+
+              # The version timestamp is read from the installation script. The versions job checks that it is the same in every script.
+              match = re.search(rb"Version: (\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})", data)
+              timestamp = match.group(1) if match else None
+
+              # Build the lines that the installation script should have, and remember which file every line comes from.
+              expected = []
+              origin = []
+              missing = False
+              for part in parts:
+                  try:
+                      if part.startswith(DIRECTORY):
+                          part_lines = header_or_footer(part, timestamp)
+                      else:
+                          part_lines = script(part)
+                  except FileNotFoundError:
+                      print("  FAIL %s: the file is not in the repository" % part)
                       failures += 1
+                      missing = True
                       break
-                  if position is not None and found != position:
-                      print("  FAIL %s: starts at byte %d, but the previous script ends at byte %d"
-                            % (name, found, position))
-                      failures += 1
+                  print("       %-50s %6d lines" % (part, len(part_lines)))
+                  expected.extend(part_lines)
+                  origin.extend([part] * len(part_lines))
+              if missing:
+                  print()
+                  continue
+
+              # The build writes the lines with CRLF, and appends one more line terminator when the file is converted to UTF-8.
+              if data == BOM + CRLF.join(expected) + CRLF + CRLF:
+                  print("  OK   every byte of the installation script comes from these files")
+                  print()
+                  continue
+
+              failures += 1
+              found = lines(data[len(BOM):] if data.startswith(BOM) else data)
+              if found and found[-1] == b"":
+                  found.pop()                 # the appended line terminator
+              for number in range(max(len(expected), len(found))):
+                  expected_line = expected[number] if number < len(expected) else None
+                  found_line = found[number] if number < len(found) else None
+                  if expected_line != found_line:
+                      print("  FAIL line %d of the installation script is different" % (number + 1))
+                      if expected_line is None:
+                          print("       The installation script has more lines than the files it is built from.")
+                          print("       Installation script: %s" % show(found_line))
+                      elif found_line is None:
+                          print("       The installation script ends before %s does." % origin[number])
+                          print("       %s: %s" % (origin[number], show(expected_line)))
+                      else:
+                          print("       %s: %s" % (origin[number], show(expected_line)))
+                          print("       Installation script: %s" % show(found_line))
                       break
-                  print("  OK   %-28s %8d bytes at byte %d" % (name, len(part), found))
-                  position = found + len(part) + 2      # one line terminator between the scripts
               else:
-                  # The header and the footer are not compared, so the bytes before the first script and after the last one are not checked.
-                  print("       (%d bytes before the first script, %d bytes after the last)"
-                        % (data.find(body(objects[0])), len(data) - position))
+                  print("  FAIL the lines are the same, but the bytes are different.")
+                  print("       Check the byte order mark and the line terminators of the installation script.")
               print()
 
           if failures:
               print("Rebuild the installation scripts so that every file comes from the same build.")
+              print("A change to the header or the footer also needs a new build.")
               sys.exit(1)
-          print("The installation scripts contain the same code as the separate scripts.")
+          print("The installation scripts are the header, the separate scripts and the footer.")
           EOF
