@@ -1,6 +1,8 @@
 name: Deploy scripts to website
 
 # Uploads the released files to the website over FTPS whenever a release is merged to main.
+# Only one deploy runs at a time. A run for an older commit, when main has newer scripts, does not upload anything,
+# so an older version never replaces a newer one on the website.
 
 on:
   push:
@@ -8,10 +10,14 @@ on:
       - main
     paths:
       - MaintenanceSolution.sql   # a release always updates this file
-  workflow_dispatch:              # adds a manual "Run workflow" button, handy for testing
+  workflow_dispatch:              # adds a manual "Run workflow" button; it uploads the scripts that are on main
 
 permissions:
   contents: read         # the workflow only reads the repository
+
+concurrency:
+  group: deploy-scripts-to-website   # one deploy at a time; a second one waits for the first
+  cancel-in-progress: false
 
 env:
   REMOTE_DIR: "/public_html/scripts"   # scripts folder on the server
@@ -34,6 +40,25 @@ jobs:
           LFTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
         run: |
           set -u
+
+          # A run uploads the scripts of its own commit. A run that is started again later, or that has waited for another
+          # run, can be for an older commit than the one that main has now. Its scripts would replace a newer version on
+          # the website, so such a run is stopped here, before anything is uploaded.
+          # Only the scripts are compared, so a later commit that did not change them does not stop the run.
+          if ! git fetch --quiet --depth 1 origin main; then
+            echo "The latest commit on main could not be fetched from GitHub."
+            exit 1
+          fi
+          RESULT=0
+          git diff --quiet HEAD FETCH_HEAD -- ':(glob)*.sql' SHA256SUMS.txt || RESULT=$?
+          if [ "$RESULT" -eq 1 ]; then
+            echo "::notice::Nothing was uploaded. This run is for an older commit, and main has newer scripts. They are uploaded by the run for the newer commit, or by a manual start of this workflow."
+            exit 0
+          fi
+          if [ "$RESULT" -ne 0 ]; then
+            echo "The scripts of this run could not be compared with the scripts on main."
+            exit 1
+          fi
 
           # Upload order: components first, then the installers, SHA256SUMS.txt last
           # (the checksums go live only after the files they describe are in place).
@@ -106,5 +131,5 @@ jobs:
             fi
           done
 
-          echo "All attempts failed. The website may be behind or partially updated; re-run this workflow when the host is reachable to make it consistent."
+          echo "All attempts failed. The website may be behind or partially updated. When the host is reachable, start this workflow manually (Run workflow); that uploads the scripts that are on main."
           exit 1

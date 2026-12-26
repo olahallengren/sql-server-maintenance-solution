@@ -6,6 +6,8 @@ name: Deploy pages to website
 # Each file is uploaded under a temporary name, downloaded again and compared, byte for byte, with the file in the
 # repository. It is renamed into place only when every uploaded file is the same, so a file that was damaged in
 # the upload never goes live.
+# A run for an older commit, when main has newer files in the website directory, does not upload anything, so older
+# files never replace newer ones on the website.
 
 on:
   push:
@@ -48,6 +50,25 @@ jobs:
           BEFORE: ${{ github.event.before }}   # the commit main pointed to before the merge
         run: |
           set -u
+
+          # A run uploads the files of its own commit. A run that is started again later, or that has waited for another
+          # run, can be for an older commit than the one that main has now. Its files would replace newer files on the
+          # website, so such a run is stopped here, before anything is uploaded.
+          # Only the website directory is compared, so a later commit that did not change it does not stop the run.
+          if ! git fetch --quiet origin main; then
+            echo "The latest commit on main could not be fetched from GitHub."
+            exit 1
+          fi
+          RESULT=0
+          git diff --quiet HEAD FETCH_HEAD -- "$LOCAL_DIR" || RESULT=$?
+          if [ "$RESULT" -eq 1 ]; then
+            echo "::notice::Nothing was uploaded. This run is for an older commit, and main has newer files in the $LOCAL_DIR directory. They are uploaded by the run for the newer commit, or by a manual start of this workflow."
+            exit 0
+          fi
+          if [ "$RESULT" -ne 0 ]; then
+            echo "The files of this run could not be compared with the files on main."
+            exit 1
+          fi
 
           # The scripts folder belongs to the "Deploy scripts to website" workflow. It must not exist here.
           if [ -e "$LOCAL_DIR/scripts" ]; then
@@ -204,5 +225,5 @@ jobs:
             fi
           done
 
-          echo "All attempts failed. The website may be behind or partially updated; re-run this workflow when the host is reachable to make it consistent."
+          echo "All attempts failed. The website may be behind or partially updated. When the host is reachable, start this workflow manually (Run workflow); that uploads every file that is on main."
           exit 1
