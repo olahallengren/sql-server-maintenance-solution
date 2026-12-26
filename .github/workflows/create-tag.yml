@@ -1,6 +1,7 @@
 name: Create tag from version header
 
-# Runs every time you push/merge a commit to main. It reads the version timestamp out of the script header and creates a matching, immutable Git tag.
+# Runs when a merge to main changes MaintenanceSolution.sql. It reads the version timestamp out of the script header and creates a matching Git tag on the merged commit.
+# A tag that exists already is left as it is. The run fails when the script has no version timestamp, because a release always has one.
 
 on:
   push:
@@ -15,11 +16,10 @@ permissions:
 jobs:
   tag:
     runs-on: ubuntu-latest
+    timeout-minutes: 5            # stops a job that hangs
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
-        with:
-          fetch-depth: 0     # full history so existing tags are visible
 
       - name: Read version from header and create tag
         run: |
@@ -29,8 +29,8 @@ jobs:
           VERSION=$(grep -m1 -oP '(?<=--// Version: )\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}' MaintenanceSolution.sql || true)
 
           if [ -z "$VERSION" ]; then
-            echo "No version line found in MaintenanceSolution.sql - nothing to tag."
-            exit 0
+            echo "No version line was found in MaintenanceSolution.sql, so no tag was created. A release always has one."
+            exit 1
           fi
 
           # 2. Turn it into a valid tag name.
@@ -40,7 +40,7 @@ jobs:
           echo "Version in header : $VERSION"
           echo "Tag name          : $TAG"
 
-          # 3. If that tag already exists, do nothing (safe to re-run).
+          # 3. If that tag already exists, do nothing (safe to re-run). The tags on GitHub are asked, so the history is not needed here.
           if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1; then
             echo "Tag $TAG already exists - skipping."
             exit 0

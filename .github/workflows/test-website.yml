@@ -2,8 +2,9 @@ name: Test website
 
 # Builds the website on a web server on the runner and tests it.
 # The web server is Apache, with the .htaccess file from the website folder, so the server-side includes, the headers, the redirects and the error pages work as they do on the live site.
-# The website is built from the website folder and the scripts in the repository, in the same way as the two deploy workflows put them on the live site.
-# The older scripts are on the live site only, so the links to them are not tested.
+# The website is built from the website folder and the scripts in the repository, in the same way as the three deploy workflows put them on the live site.
+# The scripts for older SQL Server versions come from the tags sql-server-2005 and sql-server-2008-2016.
+# The misc scripts are on the live site only, so the links to them are not tested.
 # The pages and the style sheet are also checked for valid HTML and CSS, with the checker that validator.w3.org uses.
 # Nothing is uploaded and the live site is not contacted.
 # The files in the website folder are first checked against the rules of "Deploy pages to website", so that a file that the deploy would refuse is found before the merge.
@@ -84,6 +85,23 @@ jobs:
             sudo cp "$f" "$SITE_ROOT/scripts/"
           done
 
+          # The scripts for older SQL Server versions come from two tags. Each tag has a folder with its name in the scripts folder.
+          # These are the files that "Deploy scripts for older SQL Server versions to website" uploads.
+          OLDER_FILES="CommandLog.sql Queue.sql QueueDatabase.sql CommandExecute.sql DatabaseBackup.sql DatabaseIntegrityCheck.sql IndexOptimize.sql MaintenanceSolution.sql"
+          for VERSION in sql-server-2005 sql-server-2008-2016; do
+            if ! git fetch --quiet --depth 1 origin "+refs/tags/$VERSION:refs/tags/$VERSION"; then
+              echo "The tag $VERSION could not be fetched from GitHub."
+              exit 1
+            fi
+            sudo mkdir -p "$SITE_ROOT/scripts/$VERSION"
+            for f in $OLDER_FILES; do
+              if ! git show "refs/tags/$VERSION:$f" | sudo tee "$SITE_ROOT/scripts/$VERSION/$f" > /dev/null; then
+                echo "$f is not in the tag $VERSION."
+                exit 1
+              fi
+            done
+          done
+
           sudo chmod -R a+rX "$SITE_ROOT"
           echo "The website has $(find "$SITE_ROOT" -type f | wc -l) files."
 
@@ -135,6 +153,7 @@ jobs:
             echo "Trying one more time in 10 seconds."
             sleep 10
             sudo apache2ctl restart
+            echo "::warning::Apache did not start at the first attempt and started at the second. What the runner and the web server said about it is in the log of this step."
           fi
 
           # Wait until the web server answers.
@@ -187,7 +206,7 @@ jobs:
           LIVE = "ola.hallengren.com"      # an address on the live site is tested as the same address on the test server
 
           # Folders that are on the live site but not in the repository. A link to a file in one of them cannot be tested here.
-          ONLY_ON_LIVE_SITE = ("/scripts/misc/", "/scripts/sql-server-2005/", "/scripts/sql-server-2008-2016/")
+          ONLY_ON_LIVE_SITE = ("/scripts/misc/",)
 
           failures = []
           sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -444,7 +463,7 @@ jobs:
                   for problem in sorted(set(problems)):
                       fail("/%s: %s" % (name, problem))
           ok("%d different addresses on the website were tested." % len(tested))
-          print("       %d links to the older scripts were not tested, because those scripts are not in the repository." % len(only_on_live_site))
+          print("       %d links to the misc scripts were not tested, because those scripts are not in the repository." % len(only_on_live_site))
           print("       %d links to other websites were not tested." % len(external))
 
           # ---------------------------------------------------------------------------------------------------

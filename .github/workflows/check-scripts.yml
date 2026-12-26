@@ -17,6 +17,7 @@ permissions:
 jobs:
   checksums:
     runs-on: ubuntu-latest
+    timeout-minutes: 5            # stops a job that hangs
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
@@ -37,6 +38,7 @@ jobs:
 
   versions:
     runs-on: ubuntu-latest
+    timeout-minutes: 5            # stops a job that hangs
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
@@ -55,6 +57,22 @@ jobs:
             printf '  %-42s %s\n' "$f" "${STAMPS:-(none)}"
           done
 
+          # Every stored procedure has its own version timestamp, in a comment that starts with --// Version:
+          # A script without a stored procedure, such as CommandLog.sql, has no version timestamp.
+          # Without this, a stored procedure that has lost its timestamp is not noticed, because the other timestamps are still the same.
+          DIFFERENT=0
+          echo
+          echo "Stored procedures and their version timestamps in each script:"
+          printf '  %-42s %17s  %18s\n' "" "Stored procedures" "Version timestamps"
+          for f in *.sql; do
+            PROCEDURES=$(grep -cE '^ALTER PROCEDURE ' "$f" || true)
+            TIMESTAMPS=$(grep -cE -e "--// $PATTERN" "$f" || true)
+            printf '  %-42s %17s  %18s\n' "$f" "$PROCEDURES" "$TIMESTAMPS"
+            if [ "$PROCEDURES" -ne "$TIMESTAMPS" ]; then
+              DIFFERENT=1
+            fi
+          done
+
           ALL=$(grep -hoE "$PATTERN" *.sql | sed 's/^Version: //' | sort -u)
           COUNT=$(printf '%s\n' "$ALL" | grep -c . || true)
 
@@ -68,10 +86,16 @@ jobs:
             printf '%s\n' "$ALL" | sed 's/^/  /'
             exit 1
           fi
+          if [ "$DIFFERENT" -ne 0 ]; then
+            echo "The number of stored procedures and the number of version timestamps are not the same in every script."
+            echo "Every stored procedure is expected to have one version timestamp."
+            exit 1
+          fi
           echo "All scripts have the same version timestamp: $ALL"
 
   timestamp:
     runs-on: ubuntu-latest
+    timeout-minutes: 5            # stops a job that hangs
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
@@ -80,12 +104,13 @@ jobs:
 
       - name: Check that the version timestamp moves forward
         if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}   # the commit on main that the pull request is compared with
         run: |
           set -u
 
           # Every release is built from scratch and stamped with the time of the build, so the timestamp always moves forward.
           # A timestamp that has gone backwards means the scripts were copied from an older build folder.
-          BASE='${{ github.event.pull_request.base.sha }}'
           PATTERN='Version: [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}'
 
           OLD=$(git show "$BASE:DatabaseBackup.sql" | grep -m1 -oE "$PATTERN" | sed 's/^Version: //')
@@ -117,6 +142,7 @@ jobs:
 
   installers:
     runs-on: ubuntu-latest
+    timeout-minutes: 5            # stops a job that hangs
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
