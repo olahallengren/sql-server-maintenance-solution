@@ -157,6 +157,21 @@ jobs:
           #   Rule:    An INSERT of a single row of constants or variables uses VALUES, not SELECT.
           #            SELECT is for rows that come from somewhere (a FROM or an EXECUTE).
           #
+          # ---- Temporary tables ----
+          #
+          # temp-table-once
+          #   Files:   the stored procedures.
+          #   Rule:    Each temporary table (#Name) is created in one place only.
+          #   Why:     With two CREATE TABLE statements for the same name, the columns can become different in the two places.
+          #
+          # temp-table-collation
+          #   Files:   the stored procedures.
+          #   Rule:    Every string column in a temporary table has COLLATE DATABASE_DEFAULT.
+          #            The string types are char, varchar, nchar, nvarchar, text, ntext, and sysname.
+          #   Why:     Without it the column gets the collation of tempdb. A comparison with a column in the database then fails
+          #            when the two collations are different.
+          #   Not checked: table variables, which get the collation of the database, and tables created with SELECT ... INTO.
+          #
           # ---- Strings and commands ----
           #
           # odd-quotes
@@ -276,6 +291,28 @@ jobs:
               """Returns an installation script with every stored procedure replaced by spaces: from ALTER PROCEDURE to the GO that ends it.
               The line breaks are kept, so a line has the same number as in the file."""
               return re.sub(r"^ALTER PROCEDURE \[dbo\]\.\[\w+\]\r\n.*?^GO\r\n", lambda match: re.sub(r"[^\r\n]", " ", match.group(0)), text, flags=re.M | re.S)
+
+
+          def temp_tables(code):
+              """Returns every CREATE TABLE #Name in the code: (name, position, list of (position, column definition))."""
+              tables = []
+              for match in re.finditer(r"\bCREATE +TABLE +(#\w+) *\(", code, re.I):
+                  depth = 1
+                  position = match.end()
+                  start = position
+                  columns = []
+                  while position < len(code) and depth:
+                      character = code[position]
+                      if character == "(":
+                          depth += 1
+                      elif character == ")":
+                          depth -= 1
+                      if (character == "," and depth == 1) or depth == 0:
+                          columns.append((start, code[start:position]))
+                          start = position + 1
+                      position += 1
+                  tables.append((match.group(1), match.start(), columns))
+              return tables
 
 
           def line_number(text, position):
@@ -605,6 +642,29 @@ jobs:
                       continue
                   problems.append("Line %d: a single row is inserted with SELECT: %s" % (number + 2, text_lines[number + 1].strip()[:80]))
               report("single-row-values", shown, problems)
+
+              # ---- temp-table-once and temp-table-collation ----
+
+              if not own:
+                  tables = temp_tables(code)
+                  names = [table.lower() for table, _, _ in tables]
+                  problems = []
+                  for table, position, _ in tables:
+                      if names.count(table.lower()) > 1:
+                          problems.append("Line %d: %s is created in %d places." % (line_number(code, position), table, names.count(table.lower())))
+                  report("temp-table-once", shown, problems)
+
+                  problems = []
+                  for table, _, columns in tables:
+                      for position, column in columns:
+                          words = column.split()
+                          if len(words) < 2 or words[0].upper() in ("CONSTRAINT", "PRIMARY", "UNIQUE", "INDEX", "CHECK", "FOREIGN"):
+                              continue
+                          data_type = re.match(r"\[?(n?varchar|n?char|n?text|sysname)\b", words[1], re.I)
+                          if data_type and not re.search(r"\bCOLLATE +DATABASE_DEFAULT\b", column, re.I):
+                              problems.append("Line %d: %s.%s (%s) has no COLLATE DATABASE_DEFAULT."
+                                              % (line_number(code, position + len(column) - len(column.lstrip())), table, words[0].strip("[]"), data_type.group(1)))
+                  report("temp-table-collation", shown, problems)
 
               # ---- odd-quotes ----
 
