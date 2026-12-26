@@ -304,14 +304,6 @@ Select indexes. If this parameter is not specified, all indexes are selected. Th
 | ALL_INDEXES, -Db1.Schema1.Tbl1.Idx1 | All indexes except the index Idx1 on the object Schema1.Tbl1 in the database Db1 |
 | ALL_INDEXES, -Db1.Schema1.Tbl1 | All indexes except indexes on the object Schema1.Tbl1 in the database Db1 |
 
-### TimeLimit
-
-Set the time, in seconds, after which no commands are executed. By default, the time is not limited.
-
-### Delay
-
-Set the delay, in seconds, between index commands. By default, there is no delay.
-
 ### AvailabilityGroups
 
 Select availability groups. The keyword ALL_AVAILABILITY_GROUPS is supported. The hyphen character (-) is used to exclude availability groups, and the percent character (%) is used for wildcard selection. All of these operations can be combined by using the comma (,).
@@ -325,6 +317,14 @@ Select availability groups. The keyword ALL_AVAILABILITY_GROUPS is supported. Th
 | %AG% | All availability groups that have “AG” in the name |
 | %AG%, -AG1 | All availability groups that have “AG” in the name except AG1 |
 | ALL_AVAILABILITY_GROUPS, -%AG% | All availability groups that do not have “AG” in the name |
+
+### TimeLimit
+
+Set the time, in seconds, after which no commands are executed. By default, the time is not limited.
+
+### Delay
+
+Set the delay, in seconds, between index commands. By default, there is no delay.
 
 ### LockTimeout
 
