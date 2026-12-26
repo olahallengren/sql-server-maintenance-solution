@@ -1,0 +1,708 @@
+name: Check coding standards in scripts
+
+# Checks the coding standards of the scripts. Every check reads the text of the scripts; SQL Server is not used.
+# The workflow is started manually. It is not a required check.
+# Every check is described at the top of the script in the step "Check the coding standards".
+
+on:
+  workflow_dispatch:              # adds a manual "Run workflow" button
+
+permissions:
+  contents: read         # the workflow only reads the repository
+
+jobs:
+  coding-standards:
+    name: Coding standards
+    runs-on: ubuntu-latest
+    timeout-minutes: 5            # stops a job that hangs
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+
+      - name: Check the coding standards
+        run: |
+          python3 - << 'EOF'
+          # ====================================================================================================
+          # The checks
+          # ====================================================================================================
+          #
+          # Every check reads the text of the scripts. SQL Server is not used, and nothing is changed.
+          # The output has one line for each check and file: OK or FAIL, and under a FAIL the lines that broke the rule.
+          # The job fails if any check fails.
+          #
+          # "The stored procedures" are CommandExecute, DatabaseBackup, DatabaseIntegrityCheck, and IndexOptimize.
+          # "The installation scripts" are MaintenanceSolution.sql and MaintenanceSolutionAzureSQLDatabase.sql.
+          # Where a check says "code", comments and the text inside strings are not included, so dynamic SQL is not code.
+          #
+          # ---- The files ----
+          #
+          # file-format
+          #   Files:   all scripts.
+          #   Rule:    The file starts with a byte order mark, and every line ends with CR LF.
+          #            In the stored procedures there are also no tabs, no spaces at the end of a line, and no two empty lines in a row.
+          #   Why:     A file that is saved in another way shows every line as changed in a comparison.
+          #
+          # ---- Error messages ----
+          #
+          # message-form
+          #   Files:   the stored procedures.
+          #   Rule:    Every error message is added in the same form: INSERT INTO @Errors ([Message], Severity, [State]) on one line,
+          #            and VALUES('...', severity, state) on the next line.
+          #   Why:     The other message checks read this form. A message in another form would not be checked, so it fails here.
+          #
+          # message-unique
+          #   Files:   the stored procedures.
+          #   Rule:    Every error message is unique within its stored procedure. The same message can be in two stored procedures.
+          #   Why:     The message tells which check stopped the stored procedure.
+          #
+          # message-state
+          #   Files:   the stored procedures.
+          #   Rule:    Every error message has State 1.
+          #
+          # message-period
+          #   Files:   the stored procedures.
+          #   Rule:    An error message ends with a period, or with a link.
+          #   Not checked: a message that ends with a variable, because the end of the text is not known.
+          #
+          # link-punctuation
+          #   Files:   the stored procedures and the installation scripts.
+          #   Rule:    A link is never followed by a period or other punctuation. This is for all links, also in comments.
+          #            A period that is added after the link by the next string is also found.
+          #   Why:     The period ends up in the address when the link is copied.
+          #   Not a link: https:// followed by a space or by a wildcard (the LIKE patterns).
+          #
+          # message-space
+          #   Files:   the stored procedures.
+          #   Rule:    There is no space between the error message and the comma after it.
+          #
+          # message-parameters
+          #   Files:   the stored procedures.
+          #   Rule:    Every parameter that is named in an error message is a parameter of the stored procedure.
+          #   Why:     Finds a message that names a parameter that was renamed or removed, or has a typing error.
+          #
+          # condition-twins
+          #   Files:   the stored procedures.
+          #   Rule:    The same IF condition does not give two different error messages.
+          #   Why:     Two checks with the same condition are a copy where the condition was not changed.
+          #   Not checked: conditions on @ErrorMessage, which is filled in differently before each check.
+          #
+          # ---- Conditions ----
+          #
+          # and-or-parentheses
+          #   Files:   the stored procedures.
+          #   Rule:    AND and OR are not used side by side in an IF or WHILE condition without parentheses.
+          #            The lines that continue the condition (starting with AND or OR) are included, and so is every level of parentheses.
+          #   Why:     A condition should be clear and easy to read, without relying on the order in which AND and OR are evaluated.
+          #
+          # not-parentheses
+          #   Files:   the stored procedures.
+          #   Rule:    NOT directly in front of a comparison with a variable is not followed by AND or OR on the same line.
+          #            The group that NOT is for is in parentheses: NOT (@A = 1 AND @B = 2).
+          #   Why:     A condition should be clear and easy to read, without relying on the order in which NOT, AND, and OR are evaluated.
+          #   Allowed: a line with only one condition, such as "AND NOT @A = 1".
+          #
+          # ---- Cursors, GOTO, and loops ----
+          #
+          # cursor-balance
+          #   Files:   the stored procedures.
+          #   Rule:    Every cursor is declared, opened, closed, and deallocated once.
+          #
+          # goto-labels
+          #   Files:   the stored procedures.
+          #   Rule:    Every GOTO goes to a label that exists once, and every label is used by a GOTO.
+          #
+          # loop-reset
+          #   Files:   the stored procedures.
+          #   Rule:    Every @Current variable is set to NULL at the end of the loop, and every @Current table variable is emptied with DELETE.
+          #   Why:     A value from one database or index must not be used for the next one.
+          #   Exceptions: the variables of the two cursors that run before the loops (parameters and error messages), and @CurrentDelay,
+          #            which has the same value in every round. The names are in the list LOOP_RESET_EXCEPTIONS.
+          #            A new variable of that kind has to be added to the list.
+          #
+          # ---- Variables and data types ----
+          #
+          # unused-variables
+          #   Files:   the stored procedures and the installation scripts.
+          #   Rule:    Every variable and table variable that is declared is also read.
+          #            An assignment is not a read: SET, SELECT @x =, FETCH INTO, EXECUTE @x =, and an OUTPUT argument.
+          #            SET @x = @x + 1 is not a read either. For a table variable INSERT, UPDATE, DELETE, and MERGE are not reads.
+          #   Scope:   Each batch (between two GO) is checked on its own. Parameters are not variables.
+          #   Note:    Everything that is not known as an assignment counts as a read. The check can therefore miss an unused variable,
+          #            but it does not report one that is used.
+          #
+          # type-length
+          #   Files:   the stored procedures.
+          #   Rule:    char, varchar, nchar, nvarchar, binary, and varbinary always have a length, in the code.
+          #            CAST and CONVERT to varchar or nvarchar without a length are also not allowed inside strings (dynamic SQL).
+          #   Why:     Without a length, a variable gets 1 character, and CAST and CONVERT cut the value at 30 characters.
+          #
+          # string-agg
+          #   Files:   the stored procedures.
+          #   Rule:    STRING_AGG is not used directly on QUOTENAME. The value is cast to nvarchar(max) first.
+          #   Why:     Without the cast the result stops with an error at 8000 bytes.
+          #
+          # single-row-values
+          #   Files:   the stored procedures.
+          #   Rule:    An INSERT of a single row of constants or variables uses VALUES, not SELECT.
+          #            SELECT is for rows that come from somewhere (a FROM or an EXECUTE).
+          #
+          # ---- Strings and commands ----
+          #
+          # odd-quotes
+          #   Files:   the stored procedures.
+          #   Rule:    A line that builds a string with + ' has an even number of single quotes.
+          #   Why:     An odd number means that a quote is missing or is one too many.
+          #
+          # like-escaping
+          #   Files:   the stored procedures.
+          #   Rule:    Every line with LIKE REPLACE( escapes the characters [ and _ in the value.
+          #   Why:     These are the lines that match the names in @Databases, @Indexes and similar parameters.
+          #            A name with [ or _ would otherwise be read as a pattern.
+          #
+          # quote-guards
+          #   Files:   the stored procedures.
+          #   Rule:    Every string parameter that is put inside double quotes in a command has a check
+          #            that stops a value with a double quote (LIKE '%"%').
+          #   Why:     A double quote in the value would end the quoted text in the command.
+          #   Note:    Only parameters. A database name is checked when the database is processed.
+          #
+          # dead-error-captures
+          #   Files:   the stored procedures.
+          #   Rule:    There is no SET @Error = @@ERROR directly after a RAISERROR with severity 10.
+          #   Why:     A RAISERROR with severity 10 sets @@ERROR to 0, so the line would never catch an error.
+          #
+          # parameter-logging
+          #   Files:   DatabaseBackup, DatabaseIntegrityCheck, and IndexOptimize.
+          #   Rule:    The parameters are logged in the same order as in the signature, each with its own value.
+          #   Allowed: a value variable that starts with the name of the parameter (@EncryptionKey is logged with @EncryptionKeyMasked).
+          #   Note:    CommandExecute does not log its parameters.
+          #
+          # ---- Across the scripts ----
+          #
+          # queue-blocks
+          #   Files:   DatabaseBackup, DatabaseIntegrityCheck, and IndexOptimize.
+          #   Rule:    The code for @DatabasesInParallel (from "Update the queue" until the next database has been picked) is the same
+          #            in the three stored procedures.
+          #   Not compared: the name of the stored procedure, the text of the section comments, and the DatabaseNameFS columns of DatabaseBackup.
+          #
+          # azure-installer
+          #   Files:   MaintenanceSolutionAzureSQLDatabase.sql.
+          #   Rule:    The script has no reference to master or msdb and no extended stored procedure in the code,
+          #            no DatabaseBackup, and no SQL Server Agent jobs.
+          #   Why:     Azure SQL Database stops the installation on a reference to another database, and has no backups or jobs to manage.
+          #
+          # ---- Not in this workflow ----
+          #
+          # That the installation scripts contain the same code as the separate scripts is checked by the workflow Check scripts.
+
+          import glob
+          import os
+          import re
+          import sys
+
+          ROOT = sys.argv[1] if len(sys.argv) > 1 else "."      # the directory with the scripts
+          PROCEDURES = ["CommandExecute.sql", "DatabaseBackup.sql", "DatabaseIntegrityCheck.sql", "IndexOptimize.sql"]
+          INSTALLERS = ["MaintenanceSolution.sql", "MaintenanceSolutionAzureSQLDatabase.sql"]
+          LOOP_RESET_EXCEPTIONS = {
+              "@CurrentMessage", "@CurrentSeverity", "@CurrentState",                                    # the error message cursor
+              "@CurrentParameterName", "@CurrentParameterValueNvarchar", "@CurrentParameterValueInt",    # the parameter cursor
+              "@CurrentParameterValueDatetime", "@CurrentParameterDelimiter", "@CurrentParameterMessage",
+              "@CurrentDelay",                                                                           # the same value in every round
+          }
+          BOM = b"\xef\xbb\xbf"
+          failures = 0
+
+
+          def report(check, name, problems):
+              """Prints one line for a check on a file, and the problems that were found."""
+              global failures
+              print("%s %-22s %s" % ("FAIL" if problems else "OK  ", check, name))
+              for problem in problems[:20]:
+                  print("       " + problem)
+              if len(problems) > 20:
+                  print("       ... and %d more" % (len(problems) - 20))
+              failures += bool(problems)
+
+
+          def read(name):
+              """Returns the text of a script, without the byte order mark."""
+              return open(os.path.join(ROOT, name), "rb").read().decode("utf-8-sig")
+
+
+          def code_only(text):
+              """Returns the text with every comment and the text inside every string replaced by spaces.
+              The length and the line breaks are kept, so a position is the same in both texts."""
+              out = []
+              i = 0
+              while i < len(text):
+                  if text.startswith("--", i):
+                      j = text.find("\n", i)
+                      j = len(text) if j < 0 else j
+                      out.append(re.sub(r"[^\r\n]", " ", text[i:j]))
+                  elif text.startswith("/*", i):
+                      j = text.find("*/", i + 2)
+                      j = len(text) if j < 0 else j + 2
+                      out.append(re.sub(r"[^\r\n]", " ", text[i:j]))
+                  elif text[i] == "'":
+                      j = i + 1
+                      while j < len(text) and not (text[j] == "'" and text[j + 1:j + 2] != "'"):
+                          j += 2 if text[j] == "'" else 1
+                      j += 1
+                      out.append("'" + re.sub(r"[^\r\n]", " ", text[i + 1:j - 1]) + "'")
+                  else:
+                      j = i + 1
+                      out.append(text[i])
+                  i = j
+              return "".join(out)
+
+
+          def line_number(text, position):
+              return text.count("\n", 0, position) + 1
+
+
+          def mixes_and_or(condition):
+              """Returns True if AND and OR are used side by side without parentheses, on any level of the condition."""
+              while True:
+                  groups = re.findall(r"\(([^()]*)\)", condition)
+                  for part in groups or [condition]:
+                      part = re.sub(r"\bBETWEEN\b.*?\bAND\b", " ", part)
+                      if re.search(r"\bAND\b", part) and re.search(r"\bOR\b", part):
+                          return True
+                  if not groups:
+                      return False
+                  condition = re.sub(r"\([^()]*\)", " ", condition)
+
+
+          def unused_variables(code):
+              """Returns the variables and table variables that are declared and never read, for each batch of the code."""
+              assignment = re.compile(r"\s*[-+*/%&|^]?=(?!=)")
+              output = re.compile(r"\s*(?:OUTPUT|OUT)\b", re.I)
+              comparison = re.compile(r"(?:\b(?:IF|AND|OR|WHEN|WHERE|NOT|ON|HAVING|WHILE)|\()\s*$", re.I)
+              set_or_select = re.compile(r"(?:\bSET|\bSELECT(?:\s+DISTINCT)?(?:\s+TOP\s*\(?\s*[\w@]+\s*\)?)?)\s*$", re.I)
+              statement = re.compile(r";|\b(?:SET|SELECT|IF|EXECUTE|EXEC|INSERT|UPDATE|DELETE|RAISERROR|PRINT|RETURN|WHILE|FETCH|DECLARE)\b", re.I)
+              table_write = re.compile(r"\b(?:INSERT(?:\s+INTO)?|INTO|UPDATE|DELETE(?:\s+FROM)?|MERGE(?:\s+INTO)?)\s*$", re.I)
+              declare = re.compile(r"\bDECLARE\s+(@\w+)\s+(?:AS\s+)?(TABLE\b)?", re.I)
+              problems = []
+              batches = []
+              start = 0
+              for go in re.finditer(r"^[ \t]*GO[ \t]*\r?$", code, re.M | re.I):
+                  batches.append((start, go.start()))
+                  start = go.end()
+              batches.append((start, len(code)))
+              for start, end in batches:
+                  batch = code[start:end]
+                  declared = {}          # name: (position, is a table variable)
+                  for match in declare.finditer(batch):
+                      declared.setdefault(match.group(1), (match.start(1), bool(match.group(2))))
+                      if match.group(2):
+                          continue
+                      # More names in the same DECLARE, after a comma that is not inside parentheses.
+                      end_of_line = batch.find("\n", match.end())
+                      end_of_line = len(batch) if end_of_line < 0 else end_of_line
+                      depth = 0
+                      for i in range(match.end(), end_of_line):
+                          if batch[i] == "(":
+                              depth += 1
+                          elif batch[i] == ")":
+                              depth -= 1
+                          elif batch[i] == "," and depth == 0:
+                              more = re.match(r"\s*(@\w+)\s+(?:AS\s+)?[A-Za-z\[]", batch[i + 1:end_of_line])
+                              if more:
+                                  declared.setdefault(more.group(1), (i + 1 + more.start(1), False))
+                  if len(re.findall(r"\bDECLARE\s+@", batch, re.I)) != len(declare.findall(batch)):
+                      problems.append("Line %d on: a DECLARE could not be read." % line_number(code, start))
+                  fetched = [(match.start(1), match.end(1)) for match in re.finditer(r"\bFETCH\b[^;]{0,300}?\bINTO\s+((?:@\w+\s*,\s*)*@\w+)", batch, re.I)]
+                  for variable, (position, is_table) in declared.items():
+                      is_read = False
+                      own_set_until = -1
+                      for match in re.finditer(r"(?<![@\w])" + re.escape(variable) + r"(?!\w)", batch):
+                          at = match.start()
+                          if at == position:
+                              continue
+                          before = batch[max(0, at - 60):at]
+                          after = batch[match.end():match.end() + 20]
+                          if is_table:
+                              if table_write.search(before):
+                                  continue
+                              is_read = True
+                              break
+                          if at < own_set_until or any(a <= at < b for a, b in fetched) or output.match(after):
+                              continue
+                          if assignment.match(after):
+                              if comparison.search(before):
+                                  is_read = True
+                                  break
+                              if set_or_select.search(before):
+                                  # SET @x = ... @x ...: the variable is only read for its own assignment, to the end of that statement.
+                                  end_of_line = batch.find("\n", match.end())
+                                  end_of_line = len(batch) if end_of_line < 0 else end_of_line
+                                  own_set_until = end_of_line
+                                  for word in statement.finditer(batch, match.end(), end_of_line):
+                                      depth = batch.count("(", match.end(), word.start()) - batch.count(")", match.end(), word.start())
+                                      if word.group(0) == ";" or depth == 0:
+                                          own_set_until = word.start()
+                                          break
+                              continue      # the variable is assigned, or it is the name of an argument
+                          is_read = True
+                          break
+                      if not is_read:
+                          problems.append("Line %d: %s is declared but never read." % (line_number(code, start + position), variable))
+              return problems
+
+
+          # ----------------------------------------------------------------------------------------------------
+          # file-format
+          # ----------------------------------------------------------------------------------------------------
+
+          for path in sorted(glob.glob(os.path.join(ROOT, "*.sql"))):
+              name = os.path.basename(path)
+              data = open(path, "rb").read()
+              problems = []
+              if not data.startswith(BOM):
+                  problems.append("The file does not start with a byte order mark.")
+              lines = data.split(b"\n")
+              for number, line in enumerate(lines[:-1], 1):
+                  if not line.endswith(b"\r"):
+                      problems.append("Line %d ends with a line feed only." % number)
+              if lines[-1]:
+                  problems.append("The last line has no line terminator.")
+              if name in PROCEDURES:
+                  blank = 0
+                  for number, line in enumerate(lines[:-1], 1):
+                      line = line.rstrip(b"\r")
+                      if b"\t" in line:
+                          problems.append("Line %d has a tab." % number)
+                      if line.endswith(b" "):
+                          problems.append("Line %d ends with a space." % number)
+                      blank = blank + 1 if not line else 0
+                      if blank == 2:
+                          problems.append("Line %d is a second empty line in a row." % number)
+              report("file-format", name, problems)
+
+          # ----------------------------------------------------------------------------------------------------
+          # The stored procedures
+          # ----------------------------------------------------------------------------------------------------
+
+          queue_blocks = {}
+
+          for name in PROCEDURES:
+              text = read(name)
+              code = code_only(text)
+              text_lines = text.split("\r\n")
+              code_lines = code.split("\r\n")
+
+              header = re.search(r"ALTER PROCEDURE \[dbo\]\.\[\w+\]\r\n(.*?)\r\nAS\r\n", code, re.S)
+              signature = re.findall(r"^ *(@\w+) ", header.group(1), re.M) if header else []
+              types = dict(re.findall(r"^ *(@\w+) (\w+)", header.group(1), re.M)) if header else {}
+
+              # ---- message-form: read every error message ----
+
+              messages = []          # (line, condition, expression, last string or None, severity, state)
+              unread = []
+              for match in re.finditer(r"INSERT INTO @Errors", code):
+                  line = line_number(text, match.start())
+                  statement = re.match(r"INSERT INTO @Errors \(\[Message\], Severity, \[State\]\)\r\n +VALUES\((.*), (\d+), (\d+)\)\r\n", text[match.start():])
+                  if not statement:
+                      unread.append("Line %d: the INSERT INTO @Errors does not have the usual form." % line)
+                      continue
+                  expression = statement.group(1)
+                  strings = re.findall(r"'((?:[^']|'')*)'", expression)
+                  last = strings[-1].replace("''", "'") if strings and expression.endswith("'") else None
+                  before = text[max(0, match.start() - 20000):match.start()].split("\r\n")[:-1]
+                  condition = None
+                  if before and before[-1].strip() == "BEGIN":
+                      start = len(before) - 2
+                      while start > 0 and not re.match(r" *IF ", before[start]) and before[start].strip():
+                          start -= 1
+                      if re.match(r" *IF ", before[start]):
+                          condition = " ".join(" ".join(before[start:-1]).split())
+                  messages.append((line, condition, expression, last, int(statement.group(2)), int(statement.group(3))))
+              if not messages and not unread:
+                  unread.append("No error messages were found.")
+              if not header:
+                  unread.append("The parameters of the stored procedure could not be read.")
+              report("message-form", name, unread)
+
+              # ---- message-unique ----
+
+              problems = []
+              seen = {}
+              for line, condition, expression, last, severity, state in messages:
+                  key = " ".join(expression.split())
+                  if key in seen:
+                      problems.append("Line %d: the same message as on line %d: %s" % (line, seen[key], expression[:90]))
+                  seen.setdefault(key, line)
+              report("message-unique", name, problems)
+
+              # ---- message-state ----
+
+              report("message-state", name, ["Line %d: State is %d, not 1." % (line, state) for line, _, _, _, _, state in messages if state != 1])
+
+              # ---- message-period ----
+
+              problems = []
+              for line, condition, expression, last, severity, state in messages:
+                  if last is None:
+                      continue
+                  words = last.split()
+                  ends_with_link = bool(words) and re.match(r"https?://", words[-1])
+                  if not ends_with_link and not last.endswith("."):
+                      problems.append("Line %d: the message does not end with a period: ...%s" % (line, last[-60:]))
+              report("message-period", name, problems)
+
+              # ---- message-space ----
+
+              problems = []
+              for match in re.finditer(r"' , \d+, \d+\)", text):
+                  problems.append("Line %d: a space between the message and the comma." % line_number(text, match.start()))
+              report("message-space", name, problems)
+
+              # ---- message-parameters ----
+
+              problems = []
+              for line, condition, expression, last, severity, state in messages:
+                  for string in re.findall(r"'((?:[^']|'')*)'", expression):
+                      for parameter in re.findall(r"(?<!@)(@\w+)", string):
+                          if parameter not in signature:
+                              problems.append("Line %d: the message names %s, which is not a parameter." % (line, parameter))
+              report("message-parameters", name, problems)
+
+              # ---- condition-twins ----
+
+              conditions = {}
+              for line, condition, expression, last, severity, state in messages:
+                  if condition and "@ErrorMessage" not in condition:
+                      conditions.setdefault(condition, {}).setdefault(expression, line)
+              problems = ["Lines %s: the same condition gives more than one message: %s" % (", ".join(map(str, found.values())), condition[:90])
+                          for condition, found in conditions.items() if len(found) > 1]
+              report("condition-twins", name, problems)
+
+              # ---- and-or-parentheses ----
+
+              problems = []
+              number = 0
+              while number < len(code_lines):
+                  if re.match(r" *(IF|WHILE) ", code_lines[number]):
+                      first = number
+                      condition = code_lines[number]
+                      while number + 1 < len(code_lines) and re.match(r" *(AND|OR) ", code_lines[number + 1]):
+                          number += 1
+                          condition += " " + code_lines[number]
+                      if mixes_and_or(condition):
+                          problems.append("Line %d: AND and OR are mixed without parentheses: %s" % (first + 1, " ".join(text_lines[first].split())[:90]))
+                  number += 1
+              report("and-or-parentheses", name, problems)
+
+              # ---- not-parentheses ----
+
+              problems = []
+              for number, line in enumerate(text_lines, 1):
+                  for match in re.finditer(r"NOT @\w+ *(?:=|<>|>=|<=|>|<) *(?:@\w+|N?'[^']*'|[\w.()]+)", line):
+                      if re.search(r"\s(?:AND|OR)\s", line[match.end():]):
+                          problems.append("Line %d: NOT without parentheses, followed by AND or OR: %s" % (number, line.strip()[:90]))
+              report("not-parentheses", name, problems)
+
+              # ---- cursor-balance ----
+
+              problems = []
+              cursors = re.findall(r"\bDECLARE +(\w+) +CURSOR\b", code)
+              for cursor in sorted(set(cursors)):
+                  counts = [len(re.findall(r"\b%s +%s\b" % (word, cursor), code)) for word in ("OPEN", "CLOSE", "DEALLOCATE")]
+                  if [cursors.count(cursor)] * 3 != counts or cursors.count(cursor) != 1:
+                      problems.append("%s: declared %d, opened %d, closed %d, deallocated %d times." % ((cursor, cursors.count(cursor)) + tuple(counts)))
+              for word in ("OPEN", "CLOSE", "DEALLOCATE"):
+                  for cursor in re.findall(r"^ *%s +(\w+) *\r?$" % word, code, re.M):
+                      if cursor not in cursors:
+                          problems.append("%s %s: the cursor is not declared." % (word, cursor))
+              report("cursor-balance", name, problems)
+
+              # ---- goto-labels ----
+
+              problems = []
+              labels = re.findall(r"^ *(\w+): *\r?$", code, re.M)
+              targets = re.findall(r"\bGOTO +(\w+)", code)
+              for target in sorted(set(targets)):
+                  if labels.count(target) != 1:
+                      problems.append("GOTO %s: the label exists %d times." % (target, labels.count(target)))
+              for label in sorted(set(labels)):
+                  if label not in targets:
+                      problems.append("The label %s is not used by any GOTO." % label)
+              report("goto-labels", name, problems)
+
+              # ---- loop-reset ----
+
+              variables = set(re.findall(r"DECLARE (@Current\w+) (?!TABLE)\w", code)) - LOOP_RESET_EXCEPTIONS
+              tables = set(re.findall(r"DECLARE (@Current\w+) TABLE", code)) - LOOP_RESET_EXCEPTIONS
+              cleared = set(re.findall(r"SET (@Current\w+) = NULL", code))
+              emptied = set(re.findall(r"DELETE(?: FROM)? (@Current\w+)", code))
+              problems = ["%s is not set to NULL at the end of the loop." % variable for variable in sorted(variables - cleared)]
+              problems += ["%s is not emptied with DELETE at the end of the loop." % table for table in sorted(tables - emptied)]
+              report("loop-reset", name, problems)
+
+              # ---- type-length ----
+
+              problems = []
+              for match in re.finditer(r"\b(n?varchar|n?char|varbinary|binary)\b\]?(?! *\()", code, re.I):
+                  problems.append("Line %d: %s without a length." % (line_number(code, match.start()), match.group(1)))
+              for number, line in enumerate(text_lines, 1):
+                  if re.search(r"AS n?varchar\)", line, re.I) or re.search(r"CONVERT\(n?varchar[,)]", line, re.I):
+                      problem = "Line %d: CAST or CONVERT without a length." % number
+                      if not any(found.startswith("Line %d:" % number) for found in problems):
+                          problems.append(problem)
+              report("type-length", name, problems)
+
+              # ---- string-agg ----
+
+              problems = []
+              for match in re.finditer(r"\bSTRING_AGG *\( *QUOTENAME\b", text, re.I):
+                  problems.append("Line %d: STRING_AGG on QUOTENAME without a CAST to nvarchar(max)." % line_number(text, match.start()))
+              report("string-agg", name, problems)
+
+              # ---- single-row-values ----
+
+              problems = []
+              for number in range(len(text_lines) - 1):
+                  if not re.match(r"\s*INSERT INTO [@\w\[\]\.]+ ?\([^)]*\)\s*$", text_lines[number]):
+                      same_line = re.match(r"\s*INSERT INTO [@\w\[\]\.]+ ?\([^)]*\) SELECT (.+)$", text_lines[number])
+                      if same_line and not re.search(r"\bFROM\b", same_line.group(1)) and "EXECUTE" not in same_line.group(1):
+                          problems.append("Line %d: a single row is inserted with SELECT: %s" % (number + 1, text_lines[number].strip()[:80]))
+                      continue
+                  select = re.match(r"\s*SELECT (.+)$", text_lines[number + 1])
+                  if not select:
+                      continue
+                  following = text_lines[number + 2].strip() if number + 2 < len(text_lines) else ""
+                  if following and not re.match(r"(END|IF |SET |INSERT |BEGIN|DECLARE |FETCH |WHILE |CLOSE |DEALLOCATE |RAISERROR|--|')", following):
+                      continue          # the SELECT goes on, so the rows come from somewhere
+                  if re.search(r"\bFROM\b", select.group(1)) or "EXECUTE" in select.group(1):
+                      continue
+                  problems.append("Line %d: a single row is inserted with SELECT: %s" % (number + 2, text_lines[number + 1].strip()[:80]))
+              report("single-row-values", name, problems)
+
+              # ---- odd-quotes ----
+
+              problems = ["Line %d: an odd number of single quotes: %s" % (number, line.strip()[:80])
+                          for number, line in enumerate(text_lines, 1) if "+ '" in line and line.count("'") % 2]
+              report("odd-quotes", name, problems)
+
+              # ---- like-escaping ----
+
+              problems = []
+              for number, line in enumerate(text_lines, 1):
+                  if "LIKE REPLACE(" in line:
+                      brackets = "'[','[[]'" in line or "''['',''[[]''" in line
+                      underscores = "'_','[_]'" in line or "''_'',''[_]''" in line
+                      if not (brackets and underscores):
+                          problems.append("Line %d: LIKE REPLACE( without escaping of [ and _: %s" % (number, line.strip()[:80]))
+              report("like-escaping", name, problems)
+
+              # ---- quote-guards ----
+
+              problems = []
+              guarded = set(re.findall(r"(@\w+) LIKE '%\"%'", text))
+              for number, line in enumerate(text_lines, 1):
+                  if "+=" not in line or '"' not in line:
+                      continue
+                  strings = re.findall(r"'([^']*)'", line.replace("''", ""))
+                  if not any('"' in string for string in strings):
+                      continue
+                  for parameter in re.findall(r"\+ (?:REPLACE\(|CAST\()?(@\w+)", line):
+                      if types.get(parameter, "").lower().startswith(("nvarchar", "varchar")) and parameter not in guarded:
+                          problem = "%s is put inside double quotes in a command (line %d), and has no check for a double quote." % (parameter, number)
+                          if not any(found.startswith(parameter + " ") for found in problems):
+                              problems.append(problem)
+              report("quote-guards", name, problems)
+
+              # ---- dead-error-captures ----
+
+              problems = []
+              for match in re.finditer(r"RAISERROR\('%s',10,1,@\w+\) WITH NOWAIT\r\n *SET @Error = @@ERROR", text):
+                  problems.append("Line %d: SET @Error = @@ERROR after a RAISERROR with severity 10." % (line_number(text, match.start()) + 1))
+              report("dead-error-captures", name, problems)
+
+              # ---- parameter-logging ----
+
+              if name != "CommandExecute.sql":
+                  problems = []
+                  logged = re.findall(r"INSERT INTO @Parameters \(\[Name\], Value\w+\) VALUES\('(@\w+)', (@\w+)\)", text)
+                  for parameter, variable in logged:
+                      if not variable.startswith(parameter):
+                          problems.append("%s is logged with the value of %s." % (parameter, variable))
+                  names = [parameter for parameter, _ in logged]
+                  if names != signature:
+                      for position, (a, b) in enumerate(zip(signature + [None] * len(names), names + [None] * len(signature))):
+                          if a != b:
+                              problems.append("Position %d: the signature has %s, the logging has %s." % (position + 1, a, b))
+                              break
+                  report("parameter-logging", name, problems)
+
+                  # The code for @DatabasesInParallel, for the check queue-blocks below.
+                  start = text.find("--// Update the queue")
+                  end = text.find(".sys.sp_executesql'", start)
+                  if start < 0 or end < 0:
+                      queue_blocks[name] = None
+                  else:
+                      block = text[start:end]
+                      block = re.sub(r"(DatabaseBackup|DatabaseIntegrityCheck|IndexOptimize)", "PROCEDURE", block)
+                      block = re.sub(r"--// Execute [^/]*//--", "--// Execute //--", block)
+                      block = block.replace("  BEGIN -- Start of database loop", "  BEGIN")
+                      block = re.sub(r",\r\n\s*@CurrentDatabaseNameFS = \(SELECT[^\r]*\)", "", block)
+                      block = re.sub(r",\r\n\s*@CurrentDatabaseNameFS = DatabaseNameFS", "", block)
+                      queue_blocks[name] = block.split("\r\n")
+
+          # ----------------------------------------------------------------------------------------------------
+          # The stored procedures and the installation scripts: unused-variables and link-punctuation
+          # ----------------------------------------------------------------------------------------------------
+
+          for name in PROCEDURES + INSTALLERS:
+              text = read(name)
+              report("unused-variables", name, unused_variables(code_only(text)))
+
+              problems = []
+              for match in re.finditer(r"https?://[A-Za-z0-9][^\s']*", text):
+                  added = re.match(r"'\s*\+\s*N?'([.,;:!?)])", text[match.end():match.end() + 12])
+                  if match.group(0)[-1] in ".,;:!?)" or added:
+                      problems.append("Line %d: punctuation after a link: ...%s" % (line_number(text, match.start()), (match.group(0) + (" + '" + added.group(1) + "'" if added else ""))[-60:]))
+              report("link-punctuation", name, problems)
+
+          # ----------------------------------------------------------------------------------------------------
+          # queue-blocks
+          # ----------------------------------------------------------------------------------------------------
+
+          reference = queue_blocks.get("DatabaseBackup.sql")
+          for name in ("DatabaseIntegrityCheck.sql", "IndexOptimize.sql"):
+              block = queue_blocks.get(name)
+              problems = []
+              if reference is None or block is None:
+                  problems.append("The code for @DatabasesInParallel was not found.")
+              elif block != reference:
+                  for number, (a, b) in enumerate(zip(reference + [None] * len(block), block + [None] * len(reference)), 1):
+                      if a != b:
+                          problems.append("Line %d of the code differs from DatabaseBackup." % number)
+                          problems.append("DatabaseBackup: %s" % (a or "(no line)").strip()[:110])
+                          problems.append("%s: %s" % (name[:-4], (b or "(no line)").strip()[:110]))
+                          break
+              report("queue-blocks", name, problems)
+
+          # ----------------------------------------------------------------------------------------------------
+          # azure-installer
+          # ----------------------------------------------------------------------------------------------------
+
+          name = "MaintenanceSolutionAzureSQLDatabase.sql"
+          text = read(name)
+          problems = []
+          for number, line in enumerate(text.split("\r\n"), 1):
+              for match in re.finditer(r"\[?master\]?\.(?:\[?dbo\]?|sys)\.\[?\w+\]?|\bxp_\w+|\bmsdb\b", line):
+                  if line[:match.start()].count("'") % 2 == 0 and not line.lstrip().startswith("--"):
+                      problems.append("Line %d: a reference to another database or an extended stored procedure: %s" % (number, line.strip()[:80]))
+          if re.search(r"ALTER PROCEDURE \[dbo\]\.\[DatabaseBackup\]", text):
+              problems.append("The script contains DatabaseBackup.")
+          if "INSERT INTO @Jobs" in text or "sp_add_job" in text:
+              problems.append("The script creates SQL Server Agent jobs.")
+          report("azure-installer", name, problems)
+
+          print()
+          if failures:
+              print("%d checks failed." % failures)
+              sys.exit(1)
+          print("All checks passed.")
+          EOF
