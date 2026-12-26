@@ -2,14 +2,16 @@ name: Check documentation
 
 # Verifies that the documentation in the docs directory is the same as on the pages in the website directory.
 # The pages are the source. The files in docs are for reading the documentation on GitHub.
+# Verifies also that each page has the same parameters as its stored procedure, in the same order.
 
 on:
   pull_request:
     branches:
       - main
-    paths:                        # only when a page, a file in docs or this workflow is changed
+    paths:                        # only when a page, a file in docs, the scripts or this workflow is changed
       - website/**
       - docs/**
+      - MaintenanceSolution.sql
       - .github/workflows/check-documentation.yml
   workflow_dispatch:              # adds a manual "Run workflow" button, handy for testing
 
@@ -198,6 +200,101 @@ jobs:
                   print()
               if different:
                   sys.exit("The files in docs are not all the same as the pages.")
+
+
+          main()
+          EOF
+
+      - name: Check that the pages have the same parameters as the stored procedures
+        if: ${{ !cancelled() }}       # this step also runs when the step before it has failed
+        run: |
+          python3 - << 'EOF'
+          # Reads the parameters of each stored procedure, and the parameter headings on the page that documents it.
+          # The parameters must be the same on the page as in the stored procedure, and in the same order.
+          #
+          # In the stored procedure, the parameters are the lines between ALTER PROCEDURE and AS.
+          # On the page, the parameters are the <h3> headings between the heading Parameters and the next <h2> heading,
+          # with the files that the page includes. The id of a heading must be the same as its text,
+          # because the error messages in the stored procedures link to the id.
+
+          import re
+          import sys
+          from pathlib import Path
+
+          WEBSITE = Path("website")
+
+          PAGES = {
+              "sql-server-backup": "DatabaseBackup",
+              "sql-server-integrity-check": "DatabaseIntegrityCheck",
+              "sql-server-index-and-statistics-maintenance": "IndexOptimize",
+          }
+
+
+          def read_page(path, depth=0):
+              """Returns a page with the files that it includes, as the web server does."""
+              if depth > 5:
+                  sys.exit(f"{path.name}: the included files include each other.")
+              if not path.is_file():
+                  sys.exit(f"{path.as_posix()} does not exist.")
+              text = path.read_text(encoding="utf-8-sig")
+              return re.sub(r'<!--#include\s+virtual="([^"]+)"\s*-->', lambda match: read_page(WEBSITE / match[1].lstrip("/"), depth + 1), text)
+
+
+          def parameters_in_procedure(procedure):
+              """Returns the names of the parameters of a stored procedure, without the @, in the order of the signature."""
+              path = Path(f"{procedure}.sql")
+              if not path.is_file():
+                  sys.exit(f"{path.name} does not exist.")
+              text = path.read_text(encoding="utf-8-sig")
+              signature = re.search(r"ALTER PROCEDURE \[dbo\]\.\[\w+\]\r?\n(.*?)\r?\nAS\r?\n", text, re.S)
+              if not signature:
+                  sys.exit(f"{path.name}: the parameters of the stored procedure could not be read.")
+              return re.findall(r"^ *@(\w+) ", signature[1], re.M)
+
+
+          def parameters_on_page(page):
+              """Returns the id and the text of each parameter heading on a page, in the order of the page."""
+              text = read_page(WEBSITE / f"{page}.html")
+              section = re.search(r'<h2 id="Parameters">Parameters</h2>(.*?)(?=<h2[ >]|</main>)', text, re.S)
+              if not section:
+                  sys.exit(f"website/{page}.html: the heading Parameters was not found.")
+              return [(heading[1], re.sub(r"<[^>]+>", "", heading[2]).strip()) for heading in re.finditer(r'<h3(?: id="([^"]*)")?[^>]*>(.*?)</h3>', section[1], re.S)]
+
+
+          def main():
+              different = 0
+              for page, procedure in PAGES.items():
+                  in_procedure = parameters_in_procedure(procedure)
+                  headings = parameters_on_page(page)
+                  on_page = [text for _, text in headings]
+                  problems = []
+                  for identifier, text in headings:
+                      if identifier != text:
+                          problems.append(f"The heading {text} has the id {identifier!r}. The id must be the same as the text.")
+                  for parameter in in_procedure:
+                      if parameter not in on_page:
+                          problems.append(f"@{parameter} is a parameter of {procedure}, and is not on the page.")
+                  for parameter in on_page:
+                      if parameter not in in_procedure:
+                          problems.append(f"{parameter} is on the page, and is not a parameter of {procedure}.")
+                  for parameter in sorted(set(on_page)):
+                      if on_page.count(parameter) > 1:
+                          problems.append(f"{parameter} is on the page {on_page.count(parameter)} times.")
+                  if not problems and on_page != in_procedure:
+                      position = [a != b for a, b in zip(in_procedure, on_page)].index(True)
+                      problems.append(f"The parameters are not in the same order. Parameter number {position + 1} is @{in_procedure[position]} in {procedure}, and {on_page[position]} on the page.")
+                  if not in_procedure:
+                      problems.append(f"No parameters were found in {procedure}.sql.")
+                  if problems:
+                      different += 1
+                      print(f"website/{page}.html does NOT have the same parameters as {procedure}:")
+                      for problem in problems:
+                          print("  " + problem)
+                      print()
+                  else:
+                      print(f"website/{page}.html has the same {len(on_page)} parameters as {procedure}, in the same order.")
+              if different:
+                  sys.exit("The pages do not all have the same parameters as the stored procedures.")
 
 
           main()
