@@ -119,7 +119,7 @@ jobs:
 
           # The misc scripts come from the misc folder. These are the files that "Deploy misc scripts to website" uploads.
           sudo mkdir -p "$SITE_ROOT/scripts/misc"
-          sudo cp misc/*.sql "$SITE_ROOT/scripts/misc/"
+          sudo cp -a misc/. "$SITE_ROOT/scripts/misc/"
 
           sudo chmod -R a+rX "$SITE_ROOT"
           echo "The website has $(find "$SITE_ROOT" -type f | wc -l) files."
