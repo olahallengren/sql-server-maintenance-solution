@@ -76,7 +76,7 @@ jobs:
           fi
 
           # Every script in the misc folder is uploaded.
-          FILES=$(cd misc && ls | sort | xargs)
+          FILES=$(cd misc && find . -mindepth 1 | sed 's|^\./||' | sort | xargs)
           if [ -z "$FILES" ]; then
             echo "There are no scripts in the misc folder."
             exit 1

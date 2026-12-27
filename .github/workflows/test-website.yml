@@ -71,11 +71,11 @@ jobs:
             printf '%s\n' "$NOT_ACCEPTED"
             exit 1
           fi
-          if [ -z "$(ls misc)" ]; then
+          if [ -z "$(find misc -mindepth 1)" ]; then
             echo "There are no scripts in the misc folder."
             exit 1
           fi
-          echo "The $(ls misc | wc -l) scripts in the misc folder can be deployed."
+          echo "The $(find misc -mindepth 1 | wc -l) scripts in the misc folder can be deployed."
 
       - name: Install Apache
         run: |
