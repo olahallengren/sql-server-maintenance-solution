@@ -24,7 +24,8 @@ jobs:
 
       - name: Check that every script is listed in SHA256SUMS.txt
         run: |
-          ls *.sql | sort > /tmp/scripts.txt
+          # The scripts are the .sql files that are directly in the root of the repository. %f is the name of the file, without the directory.
+          find . -maxdepth 1 -type f -name '*.sql' -printf '%f\n' | sort > /tmp/scripts.txt
           awk '{print $2}' SHA256SUMS.txt | sort > /tmp/listed.txt
           if ! diff /tmp/scripts.txt /tmp/listed.txt; then
             echo "The scripts in the repository and the files listed in SHA256SUMS.txt do not match."
@@ -73,7 +74,8 @@ jobs:
             fi
           done
 
-          ALL=$(grep -hoE "$PATTERN" *.sql | sed 's/^Version: //' | sort -u)
+          # ./ is in front of the file names, so that a name that starts with a hyphen cannot be read as an option.
+          ALL=$(grep -hoE "$PATTERN" ./*.sql | sed 's/^Version: //' | sort -u)
           COUNT=$(printf '%s\n' "$ALL" | grep -c . || true)
 
           echo
@@ -113,7 +115,12 @@ jobs:
           # A timestamp that has gone backwards means the scripts were copied from an older build folder.
           PATTERN='Version: [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}'
 
-          OLD=$(git show "$BASE:DatabaseBackup.sql" | grep -m1 -oE "$PATTERN" | sed 's/^Version: //')
+          # The script as it is on main is written to a file, so that both version timestamps are read from a file, in the same way.
+          if ! git show "$BASE:DatabaseBackup.sql" > /tmp/DatabaseBackup-on-main.sql; then
+            echo "DatabaseBackup.sql could not be read from the commit on main that the pull request is compared with."
+            exit 1
+          fi
+          OLD=$(grep -m1 -oE "$PATTERN" /tmp/DatabaseBackup-on-main.sql | sed 's/^Version: //')
           NEW=$(grep -m1 -oE "$PATTERN" DatabaseBackup.sql | sed 's/^Version: //')
 
           if [ -z "$OLD" ] || [ -z "$NEW" ]; then
