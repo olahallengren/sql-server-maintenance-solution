@@ -4,4 +4,5 @@ website/** -text
 build export-ignore
 .gitattributes export-ignore
 .github export-ignore
+misc export-ignore
 website export-ignore
