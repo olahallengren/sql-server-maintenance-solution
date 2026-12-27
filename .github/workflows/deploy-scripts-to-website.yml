@@ -16,8 +16,9 @@ permissions:
   contents: read         # the workflow only reads the repository
 
 concurrency:
-  group: deploy-scripts-to-website   # one deploy at a time; a second one waits for the first
-  cancel-in-progress: false
+  group: deploy-scripts-to-website   # one deploy at a time; the others wait
+  cancel-in-progress: false   # a deploy that has started is never stopped by a newer one
+  queue: max                  # every waiting run is kept, and they run one after the other; without this, only one run can wait, and a newer one takes its place
 
 env:
   REMOTE_DIR: "/public_html/scripts"   # scripts folder on the server

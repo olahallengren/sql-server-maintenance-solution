@@ -21,8 +21,9 @@ permissions:
   contents: read         # the workflow only reads the repository
 
 concurrency:
-  group: deploy-pages-to-website   # one deploy at a time; a second one waits for the first
-  cancel-in-progress: false
+  group: deploy-pages-to-website   # one deploy at a time; the others wait
+  cancel-in-progress: false   # a deploy that has started is never stopped by a newer one
+  queue: max                  # every waiting run is kept, and they run one after the other; without this, only one run can wait, and a newer one takes its place
 
 env:
   LOCAL_DIR: "website"            # directory in the repository
