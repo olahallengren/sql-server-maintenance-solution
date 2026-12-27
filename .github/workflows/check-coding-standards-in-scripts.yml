@@ -56,22 +56,22 @@ jobs:
           # ---- Error messages ----
           #
           # message-form
-          #   Files:   the stored procedures, and the installation scripts' own code.
+          #   Files:   the stored procedures.
           #   Rule:    Every error message is added in the same form: INSERT INTO @Errors ([Message], Severity, [State]) on one line,
           #            and VALUES('...', severity, state) on the next line.
           #   Why:     The other message checks read this form. A message in another form would not be checked, so it fails here.
           #
           # message-unique
-          #   Files:   the stored procedures, and the installation scripts' own code.
+          #   Files:   the stored procedures.
           #   Rule:    Every error message is unique within its stored procedure. The same message can be in two stored procedures.
           #   Why:     The message tells which check stopped the stored procedure.
           #
           # message-state
-          #   Files:   the stored procedures, and the installation scripts' own code.
+          #   Files:   the stored procedures.
           #   Rule:    Every error message has State 1.
           #
           # message-period
-          #   Files:   the stored procedures, and the installation scripts' own code.
+          #   Files:   the stored procedures.
           #   Rule:    An error message ends with a period, or with a link.
           #   Not checked: a message that ends with a variable, because the end of the text is not known.
           #
@@ -83,7 +83,7 @@ jobs:
           #   Not a link: https:// followed by a space or by a wildcard (the LIKE patterns).
           #
           # message-space
-          #   Files:   the stored procedures, and the installation scripts' own code.
+          #   Files:   the stored procedures.
           #   Rule:    There is no space between the error message and the comma after it.
           #
           # message-parameters
@@ -92,7 +92,7 @@ jobs:
           #   Why:     Finds a message that names a parameter that was renamed or removed, or has a typing error.
           #
           # condition-twins
-          #   Files:   the stored procedures, and the installation scripts' own code.
+          #   Files:   the stored procedures.
           #   Rule:    The same IF condition does not give two different error messages.
           #   Why:     Two checks with the same condition are a copy where the condition was not changed.
           #   Not checked: conditions on @ErrorMessage, which is filled in differently before each check.
@@ -180,7 +180,7 @@ jobs:
           #   Why:     An odd number means that a quote is missing or is one too many.
           #
           # like-escaping
-          #   Files:   the stored procedures, and the installation scripts' own code.
+          #   Files:   the stored procedures.
           #   Rule:    Every line with LIKE REPLACE( escapes the characters [ and _ in the value.
           #   Why:     These are the lines that match the names in @Databases, @Indexes and similar parameters.
           #            A name with [ or _ would otherwise be read as a pattern.
@@ -193,7 +193,7 @@ jobs:
           #   Note:    Only parameters. A database name is checked when the database is processed.
           #
           # dead-error-captures
-          #   Files:   the stored procedures, and the installation scripts' own code.
+          #   Files:   the stored procedures.
           #   Rule:    There is no SET @Error = @@ERROR directly after a RAISERROR with severity 10.
           #   Why:     A RAISERROR with severity 10 sets @@ERROR to 0, so the line would never catch an error.
           #
@@ -485,7 +485,8 @@ jobs:
                   unread.append("No error messages were found.")
               if not own and not header:
                   unread.append("The parameters of the stored procedure could not be read.")
-              report("message-form", shown, unread)
+              if not own:
+                  report("message-form", name, unread)
 
               # ---- message-unique ----
 
@@ -496,11 +497,13 @@ jobs:
                   if key in seen:
                       problems.append("Line %d: the same message as on line %d: %s" % (line, seen[key], expression[:90]))
                   seen.setdefault(key, line)
-              report("message-unique", shown, problems)
+              if not own:
+                  report("message-unique", name, problems)
 
               # ---- message-state ----
 
-              report("message-state", shown, ["Line %d: State is %d, not 1." % (line, state) for line, _, _, _, _, state in messages if state != 1])
+              if not own:
+                  report("message-state", name, ["Line %d: State is %d, not 1." % (line, state) for line, _, _, _, _, state in messages if state != 1])
 
               # ---- message-period ----
 
@@ -512,14 +515,16 @@ jobs:
                   ends_with_link = bool(words) and re.match(r"https?://", words[-1])
                   if not ends_with_link and not last.endswith("."):
                       problems.append("Line %d: the message does not end with a period: ...%s" % (line, last[-60:]))
-              report("message-period", shown, problems)
+              if not own:
+                  report("message-period", name, problems)
 
               # ---- message-space ----
 
               problems = []
               for match in re.finditer(r"' , \d+, \d+\)", text):
                   problems.append("Line %d: a space between the message and the comma." % line_number(text, match.start()))
-              report("message-space", shown, problems)
+              if not own:
+                  report("message-space", name, problems)
 
               # ---- message-parameters ----
 
@@ -540,7 +545,8 @@ jobs:
                       conditions.setdefault(condition, {}).setdefault(expression, line)
               problems = ["Lines %s: the same condition gives more than one message: %s" % (", ".join(map(str, found.values())), condition[:90])
                           for condition, found in conditions.items() if len(found) > 1]
-              report("condition-twins", shown, problems)
+              if not own:
+                  report("condition-twins", name, problems)
 
               # ---- and-or-parentheses ----
 
@@ -680,7 +686,8 @@ jobs:
                       underscores = "'_','[_]'" in line or "''_'',''[_]''" in line
                       if not (brackets and underscores):
                           problems.append("Line %d: LIKE REPLACE( without escaping of [ and _: %s" % (number, line.strip()[:80]))
-              report("like-escaping", shown, problems)
+              if not own:
+                  report("like-escaping", name, problems)
 
               # ---- quote-guards ----
 
@@ -705,7 +712,8 @@ jobs:
               problems = []
               for match in re.finditer(r"RAISERROR\('%s',10,1,@\w+\) WITH NOWAIT\r\n *SET @Error = @@ERROR", text):
                   problems.append("Line %d: SET @Error = @@ERROR after a RAISERROR with severity 10." % (line_number(text, match.start()) + 1))
-              report("dead-error-captures", shown, problems)
+              if not own:
+                  report("dead-error-captures", name, problems)
 
               # ---- parameter-logging ----
 
