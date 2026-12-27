@@ -95,7 +95,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-12-26 23:42:04                                                               //--
+  --// Version: 2026-12-27 18:07:31                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -3238,7 +3238,11 @@ BEGIN
 
       IF @CurrentAvailabilityGroup IS NOT NULL AND @EngineEdition = 3
       BEGIN
-        IF @CurrentAvailabilityGroupBackupPreference = 'PRIMARY'
+        IF @ContainedAvailabilityGroupListenerConnection = 1
+        BEGIN
+          SET @CurrentIsPreferredBackupReplica = 1
+        END
+        ELSE IF @CurrentAvailabilityGroupBackupPreference = 'PRIMARY'
         BEGIN
           SET @CurrentIsPreferredBackupReplica = CASE WHEN @CurrentAvailabilityGroupRole = 'PRIMARY' AND @CurrentAvailabilityGroupBackupPriority > 0 THEN 1 ELSE 0 END
         END
