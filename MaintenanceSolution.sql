@@ -10,7 +10,7 @@ License: https://ola.hallengren.com/license.html
 
 GitHub: https://github.com/olahallengren/sql-server-maintenance-solution
 
-Version: 2026-12-27 18:07:31
+Version: 2026-12-27 22:22:15
 
 You can contact me by e-mail at ola@hallengren.com.
 
@@ -133,7 +133,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-12-27 18:07:31                                                               //--
+  --// Version: 2026-12-27 22:22:15                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -494,7 +494,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-12-27 18:07:31                                                               //--
+  --// Version: 2026-12-27 22:22:15                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -5407,7 +5407,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-12-27 18:07:31                                                               //--
+  --// Version: 2026-12-27 22:22:15                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -7573,7 +7573,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-12-27 18:07:31                                                               //--
+  --// Version: 2026-12-27 22:22:15                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -9818,11 +9818,28 @@ BEGIN
         OR OnReadOnlyFileGroup = 1
         OR NOT (((InRowDataPageCount >= @MinNumberOfPages OR @MinNumberOfPages = 0) AND (InRowDataPageCount <= @MaxNumberOfPages OR @MaxNumberOfPages IS NULL)) OR InRowDataPageCount IS NULL)
 
+        -- Update that alter index is completed for the other indexes on an object, if the object has a paused resumable index operation that will not be resumed
+        UPDATE tmpIndexesStatistics
+        SET tmpIndexesStatistics.AlterIndexCompleted = 1
+        FROM @tmpIndexesStatistics tmpIndexesStatistics
+        WHERE tmpIndexesStatistics.ResumableIndexOperation = 0
+        AND EXISTS (SELECT * FROM @tmpResumableOperations tmpResumableOperations WHERE tmpResumableOperations.ObjectID = tmpIndexesStatistics.ObjectID)
+        AND NOT EXISTS (SELECT * FROM @tmpIndexesStatistics tmpIndexesStatistics2 WHERE tmpIndexesStatistics2.ObjectID = tmpIndexesStatistics.ObjectID AND tmpIndexesStatistics2.ResumableIndexOperation = 1 AND tmpIndexesStatistics2.Selected = 1 AND tmpIndexesStatistics2.AlterIndexCompleted = 0)
+        OPTION (RECOMPILE)
+
         -- Update that update statistics is completed for rows that have no statistics
         UPDATE @tmpIndexesStatistics
         SET UpdateStatisticsCompleted = 1
         WHERE StatisticsID IS NULL
         OR (IndexID IS NOT NULL AND @PartitionLevel = 'Y' AND IsIncremental = 0 AND IsLastPartition = 0)
+
+        -- Update that update statistics is completed for an index, if the index has a paused resumable index operation that will not be resumed
+        UPDATE tmpIndexesStatistics
+        SET tmpIndexesStatistics.UpdateStatisticsCompleted = 1
+        FROM @tmpIndexesStatistics tmpIndexesStatistics
+        WHERE EXISTS (SELECT * FROM @tmpResumableOperations tmpResumableOperations WHERE tmpResumableOperations.ObjectID = tmpIndexesStatistics.ObjectID AND tmpResumableOperations.IndexID = tmpIndexesStatistics.IndexID)
+        AND NOT EXISTS (SELECT * FROM @tmpIndexesStatistics tmpIndexesStatistics2 WHERE tmpIndexesStatistics2.ObjectID = tmpIndexesStatistics.ObjectID AND tmpIndexesStatistics2.IndexID = tmpIndexesStatistics.IndexID AND tmpIndexesStatistics2.ResumableIndexOperation = 1 AND tmpIndexesStatistics2.Selected = 1 AND tmpIndexesStatistics2.AlterIndexCompleted = 0)
+        OPTION (RECOMPILE)
 
         SET @CurrentCommand = 'SELECT schemas.[name] AS SchemaName, objects.[name] AS ObjectName'
                             + ' FROM sys.objects objects'
