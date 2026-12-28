@@ -95,7 +95,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-12-27 22:22:15                                                               //--
+  --// Version: 2026-12-29 00:31:51                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -1416,10 +1416,10 @@ BEGIN
 
   ----------------------------------------------------------------------------------------------------
 
-  IF @CleanupTime < 0
+  IF @CleanupTime < 0 OR @CleanupTime > 87600
   BEGIN
     INSERT INTO @Errors ([Message], Severity, [State])
-    VALUES('The value for the parameter @CleanupTime is not supported. The value has to be greater than or equal to 0. See https://ola.hallengren.com/sql-server-backup.html#CleanupTime', 16, 1)
+    VALUES('The value for the parameter @CleanupTime is not supported. The value has to be between 0 and 87600 hours. See https://ola.hallengren.com/sql-server-backup.html#CleanupTime', 16, 1)
   END
 
   IF @CleanupTime IS NOT NULL AND @URL IS NOT NULL
@@ -2173,10 +2173,10 @@ BEGIN
 
   ----------------------------------------------------------------------------------------------------
 
-  IF @MirrorCleanupTime < 0
+  IF @MirrorCleanupTime < 0 OR @MirrorCleanupTime > 87600
   BEGIN
     INSERT INTO @Errors ([Message], Severity, [State])
-    VALUES('The value for the parameter @MirrorCleanupTime is not supported. The value has to be greater than or equal to 0. See https://ola.hallengren.com/sql-server-backup.html#MirrorCleanupTime', 16, 1)
+    VALUES('The value for the parameter @MirrorCleanupTime is not supported. The value has to be between 0 and 87600 hours. See https://ola.hallengren.com/sql-server-backup.html#MirrorCleanupTime', 16, 1)
   END
 
   IF @MirrorCleanupTime IS NOT NULL AND @MirrorDirectory IS NULL
