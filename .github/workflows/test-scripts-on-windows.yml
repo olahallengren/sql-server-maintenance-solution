@@ -301,17 +301,19 @@ jobs:
           # This also confirms that /SQLCOLLATION was applied.
           $ready = "IF EXISTS (SELECT * FROM sys.databases WHERE state_desc <> 'ONLINE') RAISERROR('The system databases are not online yet.',16,1) ELSE IF CAST(SERVERPROPERTY('Collation') AS nvarchar(128)) <> '$($env:COLLATION)' RAISERROR('The server collation is not $($env:COLLATION).',16,1)"
 
+          # A check can hang, when SQL Server accepts the connection and then does not answer the query, so each check has a time limit.
+          # -l 5 is the time limit for the connection, and -t 15 is the time limit for the query.
           $deadline = (Get-Date).AddSeconds(120)
           while ($true) {
             try {
-              local-sqlcmd -l 5 -Q $ready | Out-Null
+              local-sqlcmd -l 5 -t 15 -Q $ready | Out-Null
               Write-Host 'SQL Server is ready.'
               break
             }
             catch {
               if ((Get-Date) -gt $deadline) {
                 Write-Host 'SQL Server is not ready. The last check returned:'
-                local-sqlcmd -l 5 -Q $ready
+                local-sqlcmd -l 5 -t 15 -Q $ready
               }
               Start-Sleep -Seconds 2
             }
@@ -353,7 +355,29 @@ jobs:
       - name: Check that the objects and the jobs were created
         run: |
           local-sqlcmd -W -Q "SET NOCOUNT ON; SELECT name AS [Object], type_desc AS [Type] FROM master.sys.objects WHERE name IN ('CommandLog', 'CommandExecute', 'DatabaseBackup', 'DatabaseIntegrityCheck', 'IndexOptimize') ORDER BY name"
-          local-sqlcmd -Q "IF (SELECT COUNT(*) FROM master.sys.objects WHERE (name = 'CommandLog' AND type = 'U') OR (name IN ('CommandExecute', 'DatabaseBackup', 'DatabaseIntegrityCheck', 'IndexOptimize') AND type = 'P')) <> 5 RAISERROR('One or more of the objects were not created.',16,1)"
+
+          # Every object is checked on its own, so that the log shows each object, and every object that is missing.
+          # Each line has the name of the object and its type. U is a table, and P is a stored procedure.
+          $objects = @(
+            @{ Name = 'CommandLog'; Type = 'U' }
+            @{ Name = 'CommandExecute'; Type = 'P' }
+            @{ Name = 'DatabaseBackup'; Type = 'P' }
+            @{ Name = 'DatabaseIntegrityCheck'; Type = 'P' }
+            @{ Name = 'IndexOptimize'; Type = 'P' }
+          )
+          $missing = $false
+          foreach ($object in $objects) {
+            try {
+              local-sqlcmd -Q "IF NOT EXISTS (SELECT * FROM master.sys.objects WHERE name = '$($object.Name)' AND type = '$($object.Type)') RAISERROR('The object $($object.Name) was not created.',16,1)"
+              Write-Host "OK   $($object.Name)"
+            }
+            catch {
+              $missing = $true
+            }
+          }
+          if ($missing) {
+            throw 'One or more of the objects were not created.'
+          }
 
           # SQL Server Express does not have SQL Server Agent, so no jobs are created there.
           # SQL Server on Windows has the job syspolicy_purge_history from the start, also on SQL Server Express, so that job is not counted.
@@ -362,7 +386,33 @@ jobs:
             local-sqlcmd -Q "IF EXISTS (SELECT * FROM msdb.dbo.sysjobs WHERE name <> 'syspolicy_purge_history') RAISERROR('Jobs were created on SQL Server Express.',16,1)"
           }
           else {
-            local-sqlcmd -Q "IF NOT EXISTS (SELECT * FROM msdb.dbo.sysjobs WHERE name <> 'syspolicy_purge_history') RAISERROR('No jobs were created.',16,1)"
+            # Every job is checked on its own, so that the log shows each job, and every job that is missing.
+            $jobs = @(
+              'DatabaseBackup - SYSTEM_DATABASES - FULL'
+              'DatabaseBackup - USER_DATABASES - DIFF'
+              'DatabaseBackup - USER_DATABASES - FULL'
+              'DatabaseBackup - USER_DATABASES - LOG'
+              'DatabaseIntegrityCheck - SYSTEM_DATABASES'
+              'DatabaseIntegrityCheck - USER_DATABASES'
+              'IndexOptimize - USER_DATABASES'
+              'sp_delete_backuphistory'
+              'sp_purge_jobhistory'
+              'CommandLog Cleanup'
+              'Output File Cleanup'
+            )
+            $missing = $false
+            foreach ($job in $jobs) {
+              try {
+                local-sqlcmd -Q "IF NOT EXISTS (SELECT * FROM msdb.dbo.sysjobs WHERE name = '$job') RAISERROR('The job $job was not created.',16,1)"
+                Write-Host "OK   $job"
+              }
+              catch {
+                $missing = $true
+              }
+            }
+            if ($missing) {
+              throw 'One or more of the jobs were not created.'
+            }
           }
 
       - name: Show the SQL Server setup log, the SQL Server error logs, and the Windows application log
