@@ -35,6 +35,8 @@ The 18 jobs in the two script tests are 9 versions and editions, each with the s
 | SQL Server 2022 | Developer, Express |
 | SQL Server 2025 | Enterprise Developer, Standard Developer, Express |
 
+The two script tests check each object and each job by name. When a job is added, renamed or removed in `build/header-and-footer/Footer.sql`, the list of jobs in `test-scripts-on-linux.yml` and `test-scripts-on-windows.yml` has to be updated as well. Output File Cleanup is only in the Windows list, because that job is only created on Windows.
+
 ## Workflows that run after a merge
 
 | Workflow | File | Runs | What it does |
