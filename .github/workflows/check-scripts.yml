@@ -35,7 +35,8 @@ jobs:
           echo "All scripts are listed."
 
       - name: Check that the checksums are current
-        run: sha256sum -c SHA256SUMS.txt
+        # --strict makes a line that is not a valid checksum line fail the check. Without it, such a line only gives a warning, and the file on that line is not checked.
+        run: sha256sum --strict -c SHA256SUMS.txt
 
   versions:
     runs-on: ubuntu-latest

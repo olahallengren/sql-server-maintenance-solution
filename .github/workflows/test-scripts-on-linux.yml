@@ -40,6 +40,7 @@ jobs:
           - SQL_Latin1_General_CP1_CS_AS
     env:
       IMAGE: mcr.microsoft.com/mssql/server:${{ matrix.server.version }}-latest   # the latest update of each version
+      VERSION: ${{ matrix.server.version }}
       COLLATION: ${{ matrix.collation }}
       EDITION: ${{ matrix.server.edition }}
     steps:
@@ -128,7 +129,7 @@ jobs:
           echo "SQL Server could not be started."
           exit 1
 
-      - name: Show the version and the server collation, and check the edition
+      - name: Show the version and the server collation, and check the version and the edition
         run: |
           set -euo pipefail
 
@@ -140,6 +141,15 @@ jobs:
             Express)                         ENGINE_EDITION=4 ;;
           esac
           container-sqlcmd -Q "IF CAST(SERVERPROPERTY('EngineEdition') AS int) <> $ENGINE_EDITION RAISERROR('The edition is not $EDITION.',16,1)"
+
+          # The image is selected by its tag, so this confirms that the version in the image is the version of the job.
+          case "$VERSION" in
+            2017) MAJOR=14 ;;
+            2019) MAJOR=15 ;;
+            2022) MAJOR=16 ;;
+            2025) MAJOR=17 ;;
+          esac
+          container-sqlcmd -Q "IF CAST(SERVERPROPERTY('ProductMajorVersion') AS int) <> $MAJOR RAISERROR('The version is not SQL Server $VERSION.',16,1)"
 
       - name: Install MaintenanceSolution.sql
         run: |
@@ -154,14 +164,62 @@ jobs:
           set -euo pipefail
 
           container-sqlcmd -W -Q "SET NOCOUNT ON; SELECT name AS [Object], type_desc AS [Type] FROM master.sys.objects WHERE name IN ('CommandLog', 'CommandExecute', 'DatabaseBackup', 'DatabaseIntegrityCheck', 'IndexOptimize') ORDER BY name"
-          container-sqlcmd -Q "IF (SELECT COUNT(*) FROM master.sys.objects WHERE (name = 'CommandLog' AND type = 'U') OR (name IN ('CommandExecute', 'DatabaseBackup', 'DatabaseIntegrityCheck', 'IndexOptimize') AND type = 'P')) <> 5 RAISERROR('One or more of the objects were not created.',16,1)"
+
+          # Every object is checked on its own, so that the log shows each object, and every object that is missing.
+          # Each line has the name of the object and its type. U is a table, and P is a stored procedure.
+          OBJECTS=(
+            "CommandLog U"
+            "CommandExecute P"
+            "DatabaseBackup P"
+            "DatabaseIntegrityCheck P"
+            "IndexOptimize P"
+          )
+          MISSING=0
+          for OBJECT in "${OBJECTS[@]}"; do
+            NAME="${OBJECT% *}"    # the part before the space
+            TYPE="${OBJECT#* }"    # the part after the space
+            if container-sqlcmd -Q "IF NOT EXISTS (SELECT * FROM master.sys.objects WHERE name = '$NAME' AND type = '$TYPE') RAISERROR('The object $NAME was not created.',16,1)"; then
+              echo "OK   $NAME"
+            else
+              MISSING=1
+            fi
+          done
+          if [ "$MISSING" -ne 0 ]; then
+            echo "One or more of the objects were not created."
+            exit 1
+          fi
 
           # SQL Server Express does not have SQL Server Agent, so no jobs are created there.
           container-sqlcmd -W -Q "SET NOCOUNT ON; SELECT name AS [Job] FROM msdb.dbo.sysjobs ORDER BY name"
           if [ "$EDITION" = "Express" ]; then
             container-sqlcmd -Q "IF EXISTS (SELECT * FROM msdb.dbo.sysjobs) RAISERROR('Jobs were created on SQL Server Express.',16,1)"
           else
-            container-sqlcmd -Q "IF NOT EXISTS (SELECT * FROM msdb.dbo.sysjobs) RAISERROR('No jobs were created.',16,1)"
+            # Every job is checked on its own, so that the log shows each job, and every job that is missing.
+            # Output File Cleanup is not in the list, because that job is only created on Windows.
+            JOBS=(
+              "DatabaseBackup - SYSTEM_DATABASES - FULL"
+              "DatabaseBackup - USER_DATABASES - DIFF"
+              "DatabaseBackup - USER_DATABASES - FULL"
+              "DatabaseBackup - USER_DATABASES - LOG"
+              "DatabaseIntegrityCheck - SYSTEM_DATABASES"
+              "DatabaseIntegrityCheck - USER_DATABASES"
+              "IndexOptimize - USER_DATABASES"
+              "sp_delete_backuphistory"
+              "sp_purge_jobhistory"
+              "CommandLog Cleanup"
+            )
+            MISSING=0
+            for JOB in "${JOBS[@]}"; do
+              if container-sqlcmd -Q "IF NOT EXISTS (SELECT * FROM msdb.dbo.sysjobs WHERE name = '$JOB') RAISERROR('The job $JOB was not created.',16,1)"; then
+                echo "OK   $JOB"
+              else
+                MISSING=1
+              fi
+            done
+            if [ "$MISSING" -ne 0 ]; then
+              echo "One or more of the jobs were not created."
+              exit 1
+            fi
           fi
 
       - name: Show the SQL Server error log
