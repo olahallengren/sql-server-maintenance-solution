@@ -95,7 +95,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-12-29 21:37:32                                                               //--
+  --// Version: 2026-12-29 23:12:15                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -202,6 +202,7 @@ BEGIN
   DECLARE @CurrentBackupFileExists bit
   DECLARE @CurrentFirstMirrorFilePath nvarchar(max)
   DECLARE @CurrentMirrorBackupFileExists bit
+  DECLARE @CurrentFormat bit
   DECLARE @CurrentBackupSetPosition int
   DECLARE @CurrentLastLogBackup datetime2
   DECLARE @CurrentLogSizeSinceLastLogBackup float
@@ -4293,6 +4294,18 @@ BEGIN
         FROM sys.dm_os_file_exists (@CurrentFirstMirrorFilePath)
       END
 
+      -- Check if the backup needs to be performed with FORMAT
+      IF @Format = 'Y'
+      OR (EXISTS(SELECT * FROM @CurrentFiles WHERE [Type] = 'DISK' AND Mirror = 1) AND (@CurrentBackupFileExists = 0 OR @CurrentBackupFileExists IS NULL) AND (@CurrentMirrorBackupFileExists = 0 OR @CurrentMirrorBackupFileExists IS NULL))
+      OR EXISTS(SELECT * FROM @CurrentFiles WHERE [Type] = 'URL' AND Mirror = 1)
+      BEGIN
+        SET @CurrentFormat = 1
+      END
+      ELSE
+      BEGIN
+        SET @CurrentFormat = 0
+      END
+
       -- Perform a backup
       IF @BackupSoftware = 'DATA_DOMAIN_BOOST' AND @CurrentDatabaseName LIKE '%"%'
       BEGIN
@@ -4355,7 +4368,7 @@ BEGIN
           IF @CopyOnly = 'Y' SET @CurrentCommand += ', COPY_ONLY'
           IF @NoRecovery = 'Y' AND @CurrentBackupType = 'LOG' SET @CurrentCommand += ', NORECOVERY'
           IF @Init = 'Y' SET @CurrentCommand += ', INIT'
-          IF @Format = 'Y' OR (EXISTS(SELECT * FROM @CurrentFiles WHERE [Type] = 'DISK' AND Mirror = 1) AND (@CurrentBackupFileExists = 0 OR @CurrentBackupFileExists IS NULL) AND (@CurrentMirrorBackupFileExists = 0 OR @CurrentMirrorBackupFileExists IS NULL)) OR EXISTS(SELECT * FROM @CurrentFiles WHERE [Type] = 'URL' AND Mirror = 1) SET @CurrentCommand += ', FORMAT'
+          IF @CurrentFormat = 1 SET @CurrentCommand += ', FORMAT'
           IF @BlockSize IS NOT NULL SET @CurrentCommand += ', BLOCKSIZE = ' + CAST(@BlockSize AS nvarchar(max))
           IF @BufferCount IS NOT NULL SET @CurrentCommand += ', BUFFERCOUNT = ' + CAST(@BufferCount AS nvarchar(max))
           IF @CurrentMaxTransferSize IS NOT NULL SET @CurrentCommand += ', MAXTRANSFERSIZE = ' + CAST(@CurrentMaxTransferSize AS nvarchar(max))
@@ -4600,8 +4613,9 @@ BEGIN
       IF @CurrentBackupOutput = 0 AND @Verify = 'Y'
       BEGIN
         -- Get the position of the backup set, if it has been appended to an existing file
-        IF @Execute = 'Y' AND @BackupSoftware IS NULL AND @Init = 'N' AND @Format = 'N' AND @URL IS NULL
-        AND (@CurrentBackupFileExists = 1 OR (@CurrentBackupFileExists IS NULL AND NOT EXISTS(SELECT * FROM @CurrentFiles WHERE Mirror = 1)))
+        IF EXISTS (SELECT * FROM @CurrentFiles WHERE [Type] = 'DISK' AND Mirror = 0)
+        AND @BackupSoftware IS NULL AND @Init = 'N' AND @CurrentFormat = 0 AND @Execute = 'Y'
+        AND (@CurrentBackupFileExists = 1 OR @CurrentBackupFileExists IS NULL)
         BEGIN
           SELECT TOP 1 @CurrentBackupSetPosition = backupset.position
           FROM msdb.dbo.backupset backupset
@@ -4941,6 +4955,7 @@ BEGIN
     SET @CurrentBackupFileExists = NULL
     SET @CurrentFirstMirrorFilePath = NULL
     SET @CurrentMirrorBackupFileExists = NULL
+    SET @CurrentFormat = NULL
     SET @CurrentBackupSetPosition = NULL
     SET @CurrentLastLogBackup = NULL
     SET @CurrentLogSizeSinceLastLogBackup = NULL
