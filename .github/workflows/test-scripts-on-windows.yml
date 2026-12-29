@@ -354,6 +354,8 @@ jobs:
 
       - name: Check that the objects and the jobs were created
         run: |
+          # The checks are in a helper, so that they can run again after the second installation.
+          @'
           local-sqlcmd -W -Q "SET NOCOUNT ON; SELECT name AS [Object], type_desc AS [Type] FROM master.sys.objects WHERE name IN ('CommandLog', 'CommandExecute', 'DatabaseBackup', 'DatabaseIntegrityCheck', 'IndexOptimize') ORDER BY name"
 
           # Every object is checked on its own, so that the log shows each object, and every object that is missing.
@@ -414,6 +416,30 @@ jobs:
               throw 'One or more of the jobs were not created.'
             }
           }
+          '@ | Set-Content -Path (Join-Path $env:RUNNER_TEMP 'check-objects-and-jobs.ps1')
+
+          check-objects-and-jobs
+
+      - name: Install MaintenanceSolution.sql a second time
+        run: |
+          # Most installations are on a server that already has an earlier version, so the script must also work when the objects and the jobs exist.
+          # The number of jobs and the object_id of the CommandLog table are read before and after. They must be the same:
+          # no job is created a second time, and the CommandLog table, with the history in it, is kept and not created again.
+          $state = "SET NOCOUNT ON; SELECT 'Jobs: ' + CAST((SELECT COUNT(*) FROM msdb.dbo.sysjobs) AS varchar(10)) + ', object_id of CommandLog: ' + ISNULL(CAST(OBJECT_ID('master.dbo.CommandLog') AS varchar(20)), 'None')"
+          $before = (local-sqlcmd -W -h -1 -Q $state | Out-String).Trim()
+          Write-Host "Before: $before"
+
+          local-sqlcmd -i MaintenanceSolution.sql
+          Write-Host 'MaintenanceSolution.sql was installed a second time without errors.'
+
+          $after = (local-sqlcmd -W -h -1 -Q $state | Out-String).Trim()
+          Write-Host "After:  $after"
+          if ($after -ne $before) {
+            throw 'The second installation changed the number of jobs, or created the CommandLog table again.'
+          }
+
+      - name: Check the objects and the jobs after the second installation
+        run: check-objects-and-jobs
 
       - name: Show the SQL Server setup log, the SQL Server error logs, and the Windows application log
         if: failure()             # only when one of the steps above has failed, to help find the reason

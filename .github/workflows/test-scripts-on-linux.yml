@@ -163,6 +163,11 @@ jobs:
         run: |
           set -euo pipefail
 
+          # The checks are in a helper, so that they can run again after the second installation.
+          cat > "$RUNNER_TEMP/check-objects-and-jobs" << 'EOF'
+          #!/bin/bash
+          set -euo pipefail
+
           container-sqlcmd -W -Q "SET NOCOUNT ON; SELECT name AS [Object], type_desc AS [Type] FROM master.sys.objects WHERE name IN ('CommandLog', 'CommandExecute', 'DatabaseBackup', 'DatabaseIntegrityCheck', 'IndexOptimize') ORDER BY name"
 
           # Every object is checked on its own, so that the log shows each object, and every object that is missing.
@@ -221,6 +226,34 @@ jobs:
               exit 1
             fi
           fi
+          EOF
+          chmod +x "$RUNNER_TEMP/check-objects-and-jobs"
+
+          check-objects-and-jobs
+
+      - name: Install MaintenanceSolution.sql a second time
+        run: |
+          set -euo pipefail
+
+          # Most installations are on a server that already has an earlier version, so the script must also work when the objects and the jobs exist.
+          # The number of jobs and the object_id of the CommandLog table are read before and after. They must be the same:
+          # no job is created a second time, and the CommandLog table, with the history in it, is kept and not created again.
+          STATE="SET NOCOUNT ON; SELECT 'Jobs: ' + CAST((SELECT COUNT(*) FROM msdb.dbo.sysjobs) AS varchar(10)) + ', object_id of CommandLog: ' + ISNULL(CAST(OBJECT_ID('master.dbo.CommandLog') AS varchar(20)), 'None')"
+          BEFORE=$(container-sqlcmd -W -h -1 -Q "$STATE" | tr -d '\r')
+          echo "Before: $BEFORE"
+
+          container-sqlcmd -i /tmp/MaintenanceSolution.sql
+          echo "MaintenanceSolution.sql was installed a second time without errors."
+
+          AFTER=$(container-sqlcmd -W -h -1 -Q "$STATE" | tr -d '\r')
+          echo "After:  $AFTER"
+          if [ "$AFTER" != "$BEFORE" ]; then
+            echo "The second installation changed the number of jobs, or created the CommandLog table again."
+            exit 1
+          fi
+
+      - name: Check the objects and the jobs after the second installation
+        run: check-objects-and-jobs
 
       - name: Show the SQL Server error log
         if: failure()             # only when one of the steps above has failed, to help find the reason
