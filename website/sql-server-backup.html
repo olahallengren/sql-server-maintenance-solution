@@ -1144,6 +1144,7 @@
 </tr>
 </table>
 <p>The Init option in DatabaseBackup uses the INIT option in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/backup-transact-sql">BACKUP</a> command.</p>
+<p>This option is not supported in DatabaseBackup for transaction log backups, because it would overwrite earlier log backups and prevent a point-in-time restore.</p>
 
 <h3 id="Format">Format</h3>
 <p>Specify whether a new media header should be created.</p>
@@ -1162,6 +1163,7 @@
 </tr>
 </table>
 <p>The Format option in DatabaseBackup uses the FORMAT option in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/backup-transact-sql">BACKUP</a> command.</p>
+<p>This option is not supported in DatabaseBackup for transaction log backups, because it would overwrite earlier log backups and prevent a point-in-time restore.</p>
 
 <h3 id="ObjectLevelRecoveryMap">ObjectLevelRecoveryMap</h3>
 <p>Generate a map file during a backup for Object Level Recovery. This option is only supported in LiteSpeed.</p>

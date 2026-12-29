@@ -668,6 +668,8 @@ Specify whether the backup file should be overwritten.
 
 The Init option in DatabaseBackup uses the INIT option in the SQL Server [BACKUP](https://learn.microsoft.com/en-us/sql/t-sql/statements/backup-transact-sql) command.
 
+This option is not supported in DatabaseBackup for transaction log backups, because it would overwrite earlier log backups and prevent a point-in-time restore.
+
 ### Format
 
 Specify whether a new media header should be created.
@@ -678,6 +680,8 @@ Specify whether a new media header should be created.
 | N | Preserve the existing media header. This is the default. |
 
 The Format option in DatabaseBackup uses the FORMAT option in the SQL Server [BACKUP](https://learn.microsoft.com/en-us/sql/t-sql/statements/backup-transact-sql) command.
+
+This option is not supported in DatabaseBackup for transaction log backups, because it would overwrite earlier log backups and prevent a point-in-time restore.
 
 ### ObjectLevelRecoveryMap
 
