@@ -9,7 +9,7 @@ License: https://ola.hallengren.com/license.html
 
 GitHub: https://github.com/olahallengren/sql-server-maintenance-solution
 
-Version: 2026-12-29 00:31:51
+Version: 2026-12-29 01:36:38
 
 You can contact me by e-mail at ola@hallengren.com.
 
@@ -88,7 +88,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-12-29 00:31:51                                                               //--
+  --// Version: 2026-12-29 01:36:38                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -395,7 +395,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-12-29 00:31:51                                                               //--
+  --// Version: 2026-12-29 01:36:38                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -1312,10 +1312,10 @@ BEGIN
 
   ----------------------------------------------------------------------------------------------------
 
-  IF @MaxDOP < 0 OR @MaxDOP > 64
+  IF @MaxDOP < 0 OR @MaxDOP > 32767
   BEGIN
     INSERT INTO @Errors ([Message], Severity, [State])
-    VALUES('The value for the parameter @MaxDOP is not supported. The value has to be between 0 and 64. See https://ola.hallengren.com/sql-server-integrity-check.html#MaxDOP', 16, 1)
+    VALUES('The value for the parameter @MaxDOP is not supported. The value has to be between 0 and 32767. See https://ola.hallengren.com/sql-server-integrity-check.html#MaxDOP', 16, 1)
   END
 
   ----------------------------------------------------------------------------------------------------
@@ -2561,7 +2561,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-12-29 00:31:51                                                               //--
+  --// Version: 2026-12-29 01:36:38                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -3607,10 +3607,10 @@ BEGIN
 
   ----------------------------------------------------------------------------------------------------
 
-  IF @MaxDOP < 0 OR @MaxDOP > 64
+  IF @MaxDOP < 0 OR @MaxDOP > 32767
   BEGIN
     INSERT INTO @Errors ([Message], Severity, [State])
-    VALUES('The value for the parameter @MaxDOP is not supported. The value has to be between 0 and 64. See https://ola.hallengren.com/sql-server-index-and-statistics-maintenance.html#MaxDOP', 16, 1)
+    VALUES('The value for the parameter @MaxDOP is not supported. The value has to be between 0 and 32767. See https://ola.hallengren.com/sql-server-index-and-statistics-maintenance.html#MaxDOP', 16, 1)
   END
 
   ----------------------------------------------------------------------------------------------------
