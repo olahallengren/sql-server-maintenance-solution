@@ -42,7 +42,7 @@ The two script tests check each object and each job by name. When a job is added
 | Workflow | File | Runs | What it does |
 |---|---|---|---|
 | Create tag from version header | `create-tag.yml` | A merge to main that changes MaintenanceSolution.sql. It cannot be started manually. | Reads the version timestamp in the script header and creates a tag with that name on the merged commit. A tag that exists already is left as it is. |
-| Deploy scripts to website | `deploy-scripts-to-website.yml` | A merge to main that changes MaintenanceSolution.sql | Uploads the released scripts to the scripts folder on the website. |
+| Deploy scripts to website | `deploy-scripts-to-website.yml` | A merge to main that changes MaintenanceSolution.sql | Uploads the released scripts to the scripts folder on the website. The list of files in the workflow must have the same scripts as SHA256SUMS.txt; otherwise nothing is uploaded. Test website has the same check, so that it is found on the pull request. |
 | Deploy pages to website | `deploy-pages-to-website.yml` | A merge to main that changes the website folder | Uploads the files in the website folder that the merge added or changed. A manual run uploads every file. |
 | Deploy misc scripts to website | `deploy-misc-scripts-to-website.yml` | A merge to main that changes the misc folder | Uploads the misc scripts to the misc folder in the scripts folder on the website. |
 | Deploy scripts for older SQL Server versions to website | `deploy-scripts-for-older-sql-server-versions-to-website.yml` | Manually only | Uploads the scripts in the tags `sql-server-2005` and `sql-server-2008-2016` to the folders with the same names on the website. One job for each version, one at a time. |
