@@ -22,8 +22,8 @@ The test workflows install and run real software on the runner. They run for a p
 
 | Workflow | File | Runs | What it does | Required |
 |---|---|---|---|---|
-| Test scripts on Linux | `test-scripts-on-linux.yml` | Pull requests to main that change MaintenanceSolution.sql or the workflow file | Installs MaintenanceSolution.sql on SQL Server in the container images that Microsoft publishes, and checks that the objects and the jobs were created. 18 jobs. | No |
-| Test scripts on Windows | `test-scripts-on-windows.yml` | Pull requests to main that change MaintenanceSolution.sql or the workflow file | The same test on Windows Server 2025. Each job checks the disk sector sizes, downloads the setup media and the latest update, installs SQL Server, and then installs and checks the scripts. 18 jobs. | No |
+| Test scripts on Linux | `test-scripts-on-linux.yml` | Pull requests to main that change MaintenanceSolution.sql or the workflow file | Installs MaintenanceSolution.sql on SQL Server in the container images that Microsoft publishes, and checks that the objects and the jobs were created. Then it installs the script a second time, and checks that the objects and the jobs are the same as before. 18 jobs. | No |
+| Test scripts on Windows | `test-scripts-on-windows.yml` | Pull requests to main that change MaintenanceSolution.sql or the workflow file | The same test on Windows Server 2025. Each job checks the disk sector sizes, downloads the setup media and the latest update, installs SQL Server, and then installs and checks the scripts, also a second time. 18 jobs. | No |
 | Test website | `test-website.yml` | Pull requests to main that change the website folder, the misc folder, MaintenanceSolution.sql or the workflow file | Checks that the files can be deployed, builds the website on an Apache web server on the runner, tests it, and checks the pages and the style sheet for valid HTML and CSS. Nothing is uploaded and the live site is not contacted. | No |
 
 The 18 jobs in the two script tests are 9 versions and editions, each with the server collations SQL_Latin1_General_CP1_CI_AS and SQL_Latin1_General_CP1_CS_AS:
