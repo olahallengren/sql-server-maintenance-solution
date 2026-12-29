@@ -66,6 +66,18 @@ jobs:
           # (the checksums go live only after the files they describe are in place).
           FILES="CommandLog.sql Queue.sql QueueDatabase.sql CommandExecute.sql DatabaseBackup.sql DatabaseIntegrityCheck.sql IndexOptimize.sql MaintenanceSolutionAzureSQLDatabase.sql MaintenanceSolution.sql SHA256SUMS.txt"
 
+          # The list above must have the same scripts as SHA256SUMS.txt, which has every script in the repository root.
+          # Without this, a new script could be left out of the list, and never be uploaded. Nothing is uploaded when the
+          # two are not the same. "Test website" has the same check, so that it is found before the merge.
+          EXPECTED=$( { awk '{print $2}' SHA256SUMS.txt; echo "SHA256SUMS.txt"; } | sort)
+          LISTED=$(printf '%s\n' $FILES | sort)
+          if [ "$LISTED" != "$EXPECTED" ]; then
+            echo "The list of files to upload and the files in SHA256SUMS.txt are not the same. Nothing was uploaded."
+            echo "Lines starting with < are in SHA256SUMS.txt and not in the list; lines starting with > are in the list and not in SHA256SUMS.txt."
+            diff <(printf '%s\n' "$EXPECTED") <(printf '%s\n' "$LISTED") || true
+            exit 1
+          fi
+
           DOWNLOAD_DIR="$RUNNER_TEMP/downloaded"   # the files downloaded from the server, for the comparison
 
           # Explicit FTPS (AUTH TLS) on port 21.

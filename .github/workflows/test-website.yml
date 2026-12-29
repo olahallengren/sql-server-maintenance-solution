@@ -77,6 +77,25 @@ jobs:
           fi
           echo "The $(find misc -mindepth 1 | wc -l) scripts in the misc folder can be deployed."
 
+          # The same rule as in "Deploy scripts to website". The list of files that the deploy uploads must have the same
+          # scripts as SHA256SUMS.txt, which has every script in the repository root. Without this, a new script could be
+          # left out of the list, and never be uploaded.
+          # The list is read from the deploy workflow file, so the list that is checked here is the list that the deploy uses.
+          DEPLOY_FILES=$(grep -oP '^\s*FILES="\K[^"]+' .github/workflows/deploy-scripts-to-website.yml || true)
+          if [ "$(printf '%s\n' "$DEPLOY_FILES" | grep -c .)" -ne 1 ]; then
+            echo "The list of files to upload could not be read from deploy-scripts-to-website.yml."
+            exit 1
+          fi
+          EXPECTED=$( { awk '{print $2}' SHA256SUMS.txt; echo "SHA256SUMS.txt"; } | sort)
+          LISTED=$(printf '%s\n' $DEPLOY_FILES | sort)
+          if [ "$LISTED" != "$EXPECTED" ]; then
+            echo "The list of files in deploy-scripts-to-website.yml and the files in SHA256SUMS.txt are not the same."
+            echo "Lines starting with < are in SHA256SUMS.txt and not in the list; lines starting with > are in the list and not in SHA256SUMS.txt."
+            diff <(printf '%s\n' "$EXPECTED") <(printf '%s\n' "$LISTED") || true
+            exit 1
+          fi
+          echo "The $(printf '%s\n' $DEPLOY_FILES | wc -l) files in the list of \"Deploy scripts to website\" are the files in SHA256SUMS.txt, and SHA256SUMS.txt."
+
       - name: Install Apache
         run: |
           set -euo pipefail
@@ -96,6 +115,17 @@ jobs:
 
           # The scripts come from the repository root. These are the files that "Deploy scripts to website" uploads.
           FILES="CommandLog.sql Queue.sql QueueDatabase.sql CommandExecute.sql DatabaseBackup.sql DatabaseIntegrityCheck.sql IndexOptimize.sql MaintenanceSolutionAzureSQLDatabase.sql MaintenanceSolution.sql SHA256SUMS.txt"
+
+          # This list must also have the same scripts as SHA256SUMS.txt, so that the website that is tested has every script.
+          EXPECTED=$( { awk '{print $2}' SHA256SUMS.txt; echo "SHA256SUMS.txt"; } | sort)
+          LISTED=$(printf '%s\n' $FILES | sort)
+          if [ "$LISTED" != "$EXPECTED" ]; then
+            echo "The list of scripts for the test website and the files in SHA256SUMS.txt are not the same."
+            echo "Lines starting with < are in SHA256SUMS.txt and not in the list; lines starting with > are in the list and not in SHA256SUMS.txt."
+            diff <(printf '%s\n' "$EXPECTED") <(printf '%s\n' "$LISTED") || true
+            exit 1
+          fi
+
           for f in $FILES; do
             sudo cp "$f" "$SITE_ROOT/scripts/"
           done
