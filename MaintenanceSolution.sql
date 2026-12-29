@@ -10,7 +10,7 @@ License: https://ola.hallengren.com/license.html
 
 GitHub: https://github.com/olahallengren/sql-server-maintenance-solution
 
-Version: 2026-12-29 01:36:38
+Version: 2026-12-29 21:37:32
 
 You can contact me by e-mail at ola@hallengren.com.
 
@@ -133,7 +133,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-12-29 01:36:38                                                               //--
+  --// Version: 2026-12-29 21:37:32                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -494,7 +494,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-12-29 01:36:38                                                               //--
+  --// Version: 2026-12-29 21:37:32                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -540,7 +540,7 @@ BEGIN
   DECLARE @QueueStartTime datetime2
 
   DECLARE @CurrentRootDirectoryID int
-  DECLARE @CurrentRootDirectoryPath nvarchar(4000)
+  DECLARE @CurrentRootDirectoryPath nvarchar(max)
 
   DECLARE @CurrentDBID int
   DECLARE @CurrentDatabaseName nvarchar(max)
@@ -572,7 +572,7 @@ BEGIN
   DECLARE @CurrentMaxFilePathLength int
   DECLARE @CurrentFileName nvarchar(max)
   DECLARE @CurrentDirectoryID int
-  DECLARE @CurrentDirectoryPath nvarchar(4000)
+  DECLARE @CurrentDirectoryPath nvarchar(max)
   DECLARE @CurrentFilePath nvarchar(max)
   DECLARE @CurrentDate datetime2
   DECLARE @CurrentDateUTC datetime2
@@ -597,8 +597,10 @@ BEGIN
 
   DECLARE @CurrentBackupSetID int
   DECLARE @CurrentIsMirror bit
-  DECLARE @CurrentFirstFilePath nvarchar(4000)
+  DECLARE @CurrentFirstFilePath nvarchar(max)
   DECLARE @CurrentBackupFileExists bit
+  DECLARE @CurrentFirstMirrorFilePath nvarchar(max)
+  DECLARE @CurrentMirrorBackupFileExists bit
   DECLARE @CurrentBackupSetPosition int
   DECLARE @CurrentLastLogBackup datetime2
   DECLARE @CurrentLogSizeSinceLastLogBackup float
@@ -4663,17 +4665,31 @@ BEGIN
       END
 
       -- Check if the backup file exists, to know if the backup set will be appended to an existing file
-      IF @Verify = 'Y' AND @Execute = 'Y' AND @BackupSoftware IS NULL AND @Init = 'N' AND @Format = 'N' AND @URL IS NULL
-      AND NOT EXISTS(SELECT * FROM @CurrentFiles WHERE Mirror = 1)
+      IF EXISTS (SELECT * FROM @CurrentFiles WHERE [Type] = 'DISK' AND Mirror = 0) AND (@Verify = 'Y' OR EXISTS(SELECT * FROM @CurrentFiles WHERE [Type] = 'DISK' AND Mirror = 1))
       AND @DirectoryCheck = 'Y'
       BEGIN
         SELECT TOP 1 @CurrentFirstFilePath = FilePath
         FROM @CurrentFiles
-        WHERE Mirror = 0
+        WHERE [Type] = 'DISK'
+        AND Mirror = 0
         ORDER BY FilePath ASC
 
         SELECT @CurrentBackupFileExists = file_exists
         FROM sys.dm_os_file_exists (@CurrentFirstFilePath)
+      END
+
+      -- Check if the mirror backup file exists, to know if the backup set will be appended to an existing file
+      IF EXISTS (SELECT * FROM @CurrentFiles WHERE [Type] = 'DISK' AND Mirror = 0) AND EXISTS(SELECT * FROM @CurrentFiles WHERE [Type] = 'DISK' AND Mirror = 1)
+      AND @DirectoryCheck = 'Y'
+      BEGIN
+        SELECT TOP 1 @CurrentFirstMirrorFilePath = FilePath
+        FROM @CurrentFiles
+        WHERE [Type] = 'DISK'
+        AND Mirror = 1
+        ORDER BY FilePath ASC
+
+        SELECT @CurrentMirrorBackupFileExists = file_exists
+        FROM sys.dm_os_file_exists (@CurrentFirstMirrorFilePath)
       END
 
       -- Perform a backup
@@ -4738,7 +4754,7 @@ BEGIN
           IF @CopyOnly = 'Y' SET @CurrentCommand += ', COPY_ONLY'
           IF @NoRecovery = 'Y' AND @CurrentBackupType = 'LOG' SET @CurrentCommand += ', NORECOVERY'
           IF @Init = 'Y' SET @CurrentCommand += ', INIT'
-          IF @Format = 'Y' OR EXISTS(SELECT * FROM @CurrentFiles WHERE Mirror = 1) SET @CurrentCommand += ', FORMAT'
+          IF @Format = 'Y' OR (EXISTS(SELECT * FROM @CurrentFiles WHERE [Type] = 'DISK' AND Mirror = 1) AND (@CurrentBackupFileExists = 0 OR @CurrentBackupFileExists IS NULL) AND (@CurrentMirrorBackupFileExists = 0 OR @CurrentMirrorBackupFileExists IS NULL)) OR EXISTS(SELECT * FROM @CurrentFiles WHERE [Type] = 'URL' AND Mirror = 1) SET @CurrentCommand += ', FORMAT'
           IF @BlockSize IS NOT NULL SET @CurrentCommand += ', BLOCKSIZE = ' + CAST(@BlockSize AS nvarchar(max))
           IF @BufferCount IS NOT NULL SET @CurrentCommand += ', BUFFERCOUNT = ' + CAST(@BufferCount AS nvarchar(max))
           IF @CurrentMaxTransferSize IS NOT NULL SET @CurrentCommand += ', MAXTRANSFERSIZE = ' + CAST(@CurrentMaxTransferSize AS nvarchar(max))
@@ -4984,8 +5000,7 @@ BEGIN
       BEGIN
         -- Get the position of the backup set, if it has been appended to an existing file
         IF @Execute = 'Y' AND @BackupSoftware IS NULL AND @Init = 'N' AND @Format = 'N' AND @URL IS NULL
-        AND NOT EXISTS(SELECT * FROM @CurrentFiles WHERE Mirror = 1)
-        AND (@CurrentBackupFileExists = 1 OR @CurrentBackupFileExists IS NULL)
+        AND (@CurrentBackupFileExists = 1 OR (@CurrentBackupFileExists IS NULL AND NOT EXISTS(SELECT * FROM @CurrentFiles WHERE Mirror = 1)))
         BEGIN
           SELECT TOP 1 @CurrentBackupSetPosition = backupset.position
           FROM msdb.dbo.backupset backupset
@@ -5323,6 +5338,8 @@ BEGIN
     SET @CurrentBackupOperationSupportedOnSecondaryReplicas = NULL
     SET @CurrentFirstFilePath = NULL
     SET @CurrentBackupFileExists = NULL
+    SET @CurrentFirstMirrorFilePath = NULL
+    SET @CurrentMirrorBackupFileExists = NULL
     SET @CurrentBackupSetPosition = NULL
     SET @CurrentLastLogBackup = NULL
     SET @CurrentLogSizeSinceLastLogBackup = NULL
@@ -5407,7 +5424,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-12-29 01:36:38                                                               //--
+  --// Version: 2026-12-29 21:37:32                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -7573,7 +7590,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-12-29 01:36:38                                                               //--
+  --// Version: 2026-12-29 21:37:32                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
