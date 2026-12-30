@@ -84,7 +84,7 @@ The Verify option in DatabaseBackup uses the SQL Server [RESTORE VERIFYONLY](htt
 
 Specify the time, in hours, after which the backup files are deleted. If no time is specified, then no backup files are deleted.
 
-By default, backup files are deleted after each database is backed up and verified. Backup files are deleted only if the backup and verification of the database were successful.
+By default, backup files are deleted after each database is backed up, and after the verification if @Verify = 'Y'. Backup files are deleted only if the backup was successful, and with @Verify = 'Y' only if the verification was successful too.
 
 Backup files are not deleted if the backup type was changed by the ChangeBackupType option.
 
@@ -101,7 +101,7 @@ Specify whether old backup files should be deleted before or after the backup ha
 | Value | Description |
 | --- | --- |
 | BEFORE_BACKUP | Delete old backup files before the backup has been performed. |
-| AFTER_BACKUP | Delete old backup files after the backup and verification have been performed. If the backup or verify fails, then no backup files are deleted. This is the default. |
+| AFTER_BACKUP | Delete old backup files after the backup has been performed, and after the verification if @Verify = 'Y'. If the backup or the verification fails, then no backup files are deleted. This is the default. |
 
 ### Compress
 
@@ -345,7 +345,7 @@ The MirrorDirectory option in DatabaseBackup uses the MIRROR TO option in the SQ
 
 Specify the time, in hours, after which the backup files are deleted in the mirror directories. If no time is specified, then no backup files are deleted.
 
-By default, backup files are deleted after each database is backed up and verified. Backup files are deleted only if the backup and verification of the database were successful.
+By default, backup files are deleted after each database is backed up, and after the verification if @Verify = 'Y'. Backup files are deleted only if the backup was successful, and with @Verify = 'Y' only if the verification was successful too.
 
 Backup files are not deleted if the backup type was changed by the ChangeBackupType option.
 
@@ -362,7 +362,7 @@ Specify whether old backup files in the mirror directory should be deleted befor
 | Value | Description |
 | --- | --- |
 | BEFORE_BACKUP | Delete old backup files before the backup has been performed. |
-| AFTER_BACKUP | Delete old backup files after the backup and verification have been performed. If the backup or verify fails, then no backup files are deleted. This is the default. |
+| AFTER_BACKUP | Delete old backup files after the backup has been performed, and after the verification if @Verify = 'Y'. If the backup or the verification fails, then no backup files are deleted. This is the default. |
 
 ### MirrorURL
 
