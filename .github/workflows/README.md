@@ -13,7 +13,7 @@ The Required column shows whether the workflow is a required check, that has to 
 | Workflow | File | Runs | What it does | Required |
 |---|---|---|---|---|
 | Check scripts | `check-scripts.yml` | Every pull request to main, and every merge to main | Four jobs. `checksums`: every script is listed in SHA256SUMS.txt and the checksums are current. `versions`: every script has the same version timestamp. `timestamp`: the version timestamp moves forward (this is only checked for a pull request). `installers`: the installation scripts are the header, the separate scripts and the footer. | Yes |
-| Check coding standards in scripts | `check-coding-standards-in-scripts.yml` | Pull requests to main that change MaintenanceSolution.sql or the workflow file, and only when the pull request is opened by olahallengren | Checks the coding standards of the scripts. For other users the job is skipped, so they do not get failed checks. | No |
+| Check coding standards in scripts | `check-coding-standards-in-scripts.yml` | Pull requests to main that change MaintenanceSolution.sql or the workflow file | Checks the coding standards of the scripts. | No |
 | Check documentation | `check-documentation.yml` | Every pull request to main | One job, `documentation`. Checks that the files in docs are the same as the pages in the website folder, and that each page has the same parameters as its stored procedure, in the same order. | Yes |
 
 ## Test workflows
