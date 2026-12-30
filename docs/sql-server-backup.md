@@ -683,7 +683,7 @@ The Format option in DatabaseBackup uses the FORMAT option in the SQL Server [BA
 
 This option is not supported in DatabaseBackup for transaction log backups, because it would overwrite earlier log backups and prevent a point-in-time restore.
 
-For mirrored backups to disk, DatabaseBackup adds the FORMAT option automatically when the backup files do not exist. For mirrored backups to URL, DatabaseBackup always adds it.
+For mirrored backups to disk, DatabaseBackup adds the FORMAT option automatically when the backup files do not exist. For mirrored backups to URL, DatabaseBackup always adds it. This is a requirement in SQL Server.
 
 ### ObjectLevelRecoveryMap
 
