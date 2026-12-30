@@ -270,7 +270,7 @@ The StatisticsResample option in IndexOptimize uses the RESAMPLE option in the S
 
 You cannot combine the options StatisticsSample and StatisticsResample.
 
-StatisticsResample is automatically set to Y for incremental statistics that are updated on the partition level (PartitionLevel = Y). This is a requirement in SQL Server. StatisticsSample and StatisticsPersistSample are not used for these statistics.
+For incremental statistics that are updated on the partition level (PartitionLevel = Y), IndexOptimize adds the RESAMPLE option automatically. This is a requirement in SQL Server. The SAMPLE, FULLSCAN, and PERSIST_SAMPLE_PERCENT options are not used for these statistics.
 
 ### PartitionLevel
 
