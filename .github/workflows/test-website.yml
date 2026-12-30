@@ -8,19 +8,17 @@ name: Test website
 # The pages and the style sheet are also checked for valid HTML and CSS, with the checker that validator.w3.org uses.
 # Nothing is uploaded and the live site is not contacted.
 # The files in the website folder and the misc folder are first checked against the rules of "Deploy pages to website" and "Deploy misc scripts to website", so that a file that a deploy would refuse is found before the merge.
-# The test runs for a pull request to main, when the website folder, the misc folder, MaintenanceSolution.sql or this workflow file is changed. It does not run again after the merge.
+# The test runs for every pull request to main. It does not run again after the merge.
 # The scripts are part of the test because they link to the pages, for example in the error messages.
 # It can also be started manually. The branch to test is selected when it is started.
+# It is a required check: the job website has to pass before a pull request can be merged.
+# That is why there is no paths filter here. With a filter, the test would not start for a pull request that changes other files,
+# and such a pull request would wait for it forever.
 
 on:
   pull_request:
     branches:
       - main
-    paths:                        # only when one of these files is changed
-      - website/**
-      - misc/**
-      - MaintenanceSolution.sql   # the scripts link to the pages, and every change to a script changes this file
-      - .github/workflows/test-website.yml
   workflow_dispatch:              # adds a manual "Run workflow" button, handy for testing
 
 permissions:
@@ -33,7 +31,7 @@ env:
   CHECKER_SHA256: "8698214009140805a6eecaebd0f978489814c7c7def7948fcbfa7fa4913c089b"   # the checksum of vnu.jar in that version
 
 jobs:
-  test:
+  website:                        # the name of the required check in the ruleset for the main branch
     runs-on: ubuntu-latest
     timeout-minutes: 10           # stops a job that hangs
     steps:
