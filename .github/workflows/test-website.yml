@@ -8,7 +8,10 @@ name: Test website
 # The pages and the style sheet are also checked for valid HTML and CSS, with the checker that validator.w3.org uses.
 # Nothing is uploaded and the live site is not contacted.
 # The files in the website folder and the misc folder are first checked against the rules of "Deploy pages to website" and "Deploy misc scripts to website", so that a file that a deploy would refuse is found before the merge.
-# The test runs for every pull request to main. It does not run again after the merge.
+# The test runs for every pull request to main, and again on main after every merge.
+# The run after a merge is there because a pull request can be merged when main has changed after its checks ran.
+# Two pull requests that each pass can together give a website that does not pass.
+# The run after a merge starts at the same time as the deploy workflows. It does not stop a deploy.
 # The scripts are part of the test because they link to the pages, for example in the error messages.
 # It can also be started manually. The branch to test is selected when it is started.
 # It is a required check: the job website has to pass before a pull request can be merged.
@@ -19,6 +22,9 @@ on:
   pull_request:
     branches:
       - main
+  push:
+    branches:
+      - main                      # confirms that main itself is correct after a merge
   workflow_dispatch:              # adds a manual "Run workflow" button, handy for testing
 
 permissions:
