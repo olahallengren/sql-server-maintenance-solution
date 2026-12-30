@@ -1164,7 +1164,7 @@
 </table>
 <p>The Format option in DatabaseBackup uses the FORMAT option in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/backup-transact-sql">BACKUP</a> command.</p>
 <p>This option is not supported in DatabaseBackup for transaction log backups, because it would overwrite earlier log backups and prevent a point-in-time restore.</p>
-<p>For mirrored backups to disk, DatabaseBackup adds the FORMAT option automatically when the backup files do not exist. For mirrored backups to URL, DatabaseBackup always adds it. This is a requirement in SQL Server.</p>
+<p>For mirrored backups to disk, DatabaseBackup adds the FORMAT option automatically when the backup files do not exist. For mirrored backups to URL, DatabaseBackup always adds it. This is a requirement in SQL Server. If DirectoryCheck is set to N, DatabaseBackup does not check whether the backup files exist, and always adds the FORMAT option for mirrored backups to disk.</p>
 
 <h3 id="ObjectLevelRecoveryMap">ObjectLevelRecoveryMap</h3>
 <p>Generate a map file during a backup for Object Level Recovery. This option is only supported in LiteSpeed.</p>
