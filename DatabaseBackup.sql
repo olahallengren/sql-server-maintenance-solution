@@ -95,7 +95,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-12-29 23:12:15                                                               //--
+  --// Version: 2026-12-30 02:04:57                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -198,10 +198,6 @@ BEGIN
 
   DECLARE @CurrentBackupSetID int
   DECLARE @CurrentIsMirror bit
-  DECLARE @CurrentFirstFilePath nvarchar(max)
-  DECLARE @CurrentBackupFileExists bit
-  DECLARE @CurrentFirstMirrorFilePath nvarchar(max)
-  DECLARE @CurrentMirrorBackupFileExists bit
   DECLARE @CurrentFormat bit
   DECLARE @CurrentBackupSetPosition int
   DECLARE @CurrentLastLogBackup datetime2
@@ -312,7 +308,9 @@ BEGIN
 
   DECLARE @CurrentFiles TABLE ([Type] nvarchar(4),
                                FilePath nvarchar(max),
-                               Mirror bit)
+                               Mirror bit,
+                               FileNumber int,
+                               FileExists bit)
 
   DECLARE @CurrentCleanupDates TABLE ([Type] nvarchar(max),
                                       CleanupDate datetime2,
@@ -3963,8 +3961,8 @@ BEGIN
             SET @CurrentFilePath = @CurrentDirectoryPath + @DirectorySeparator + @CurrentFileName
           END
 
-          INSERT INTO @CurrentFiles ([Type], FilePath, Mirror)
-          VALUES('DISK', @CurrentFilePath, 0)
+          INSERT INTO @CurrentFiles ([Type], FilePath, Mirror, FileNumber)
+          VALUES('DISK', @CurrentFilePath, 0, @CurrentFileNumber)
 
           SET @CurrentDirectoryPath = NULL
           SET @CurrentFileName = NULL
@@ -3993,8 +3991,8 @@ BEGIN
 
           SET @CurrentFilePath = @CurrentDirectoryPath + @DirectorySeparator + @CurrentFileName
 
-          INSERT INTO @CurrentFiles ([Type], FilePath, Mirror)
-          VALUES('DISK', @CurrentFilePath, 1)
+          INSERT INTO @CurrentFiles ([Type], FilePath, Mirror, FileNumber)
+          VALUES('DISK', @CurrentFilePath, 1, @CurrentFileNumber)
 
           SET @CurrentDirectoryPath = NULL
           SET @CurrentFileName = NULL
@@ -4023,8 +4021,8 @@ BEGIN
 
           SET @CurrentFilePath = @CurrentDirectoryPath + @DirectorySeparator + @CurrentFileName
 
-          INSERT INTO @CurrentFiles ([Type], FilePath, Mirror)
-          VALUES('URL', @CurrentFilePath, 0)
+          INSERT INTO @CurrentFiles ([Type], FilePath, Mirror, FileNumber)
+          VALUES('URL', @CurrentFilePath, 0, @CurrentFileNumber)
 
           SET @CurrentDirectoryPath = NULL
           SET @CurrentFileName = NULL
@@ -4053,8 +4051,8 @@ BEGIN
 
           SET @CurrentFilePath = @CurrentDirectoryPath + @DirectorySeparator + @CurrentFileName
 
-          INSERT INTO @CurrentFiles ([Type], FilePath, Mirror)
-          VALUES('URL', @CurrentFilePath, 1)
+          INSERT INTO @CurrentFiles ([Type], FilePath, Mirror, FileNumber)
+          VALUES('URL', @CurrentFilePath, 1, @CurrentFileNumber)
 
           SET @CurrentDirectoryPath = NULL
           SET @CurrentFileName = NULL
@@ -4266,37 +4264,30 @@ BEGIN
         END
       END
 
-      -- Check if the backup file exists, to know if the backup set will be appended to an existing file
-      IF EXISTS (SELECT * FROM @CurrentFiles WHERE [Type] = 'DISK' AND Mirror = 0) AND (@Verify = 'Y' OR EXISTS(SELECT * FROM @CurrentFiles WHERE [Type] = 'DISK' AND Mirror = 1))
-      AND @DirectoryCheck = 'Y'
+      -- Check if the backup files exist, to know if the backup set will be appended to existing files
+      IF EXISTS (SELECT * FROM @CurrentFiles WHERE [Type] = 'DISK' AND Mirror = 0)
+      AND @BackupSoftware IS NULL AND @Format = 'N' AND @DirectoryCheck = 'Y'
       BEGIN
-        SELECT TOP 1 @CurrentFirstFilePath = FilePath
-        FROM @CurrentFiles
-        WHERE [Type] = 'DISK'
-        AND Mirror = 0
-        ORDER BY FilePath ASC
-
-        SELECT @CurrentBackupFileExists = file_exists
-        FROM sys.dm_os_file_exists (@CurrentFirstFilePath)
-      END
-
-      -- Check if the mirror backup file exists, to know if the backup set will be appended to an existing file
-      IF EXISTS (SELECT * FROM @CurrentFiles WHERE [Type] = 'DISK' AND Mirror = 0) AND EXISTS(SELECT * FROM @CurrentFiles WHERE [Type] = 'DISK' AND Mirror = 1)
-      AND @DirectoryCheck = 'Y'
-      BEGIN
-        SELECT TOP 1 @CurrentFirstMirrorFilePath = FilePath
-        FROM @CurrentFiles
-        WHERE [Type] = 'DISK'
-        AND Mirror = 1
-        ORDER BY FilePath ASC
-
-        SELECT @CurrentMirrorBackupFileExists = file_exists
-        FROM sys.dm_os_file_exists (@CurrentFirstMirrorFilePath)
+        IF EXISTS(SELECT * FROM @CurrentFiles WHERE [Type] = 'DISK' AND Mirror = 1)
+        BEGIN
+          UPDATE CurrentFiles
+          SET FileExists = (SELECT file_exists FROM sys.dm_os_file_exists (CurrentFiles.FilePath))
+          FROM @CurrentFiles CurrentFiles
+          WHERE [Type] = 'DISK'
+        END
+        ELSE IF @Verify = 'Y' AND @Init = 'N'
+        BEGIN
+          UPDATE CurrentFiles
+          SET FileExists = (SELECT file_exists FROM sys.dm_os_file_exists (CurrentFiles.FilePath))
+          FROM @CurrentFiles CurrentFiles
+          WHERE [Type] = 'DISK'
+          AND FileNumber = 1
+        END
       END
 
       -- Check if the backup needs to be performed with FORMAT
       IF @Format = 'Y'
-      OR (EXISTS(SELECT * FROM @CurrentFiles WHERE [Type] = 'DISK' AND Mirror = 1) AND (@CurrentBackupFileExists = 0 OR @CurrentBackupFileExists IS NULL) AND (@CurrentMirrorBackupFileExists = 0 OR @CurrentMirrorBackupFileExists IS NULL))
+      OR (EXISTS(SELECT * FROM @CurrentFiles WHERE [Type] = 'DISK' AND Mirror = 1) AND NOT EXISTS(SELECT * FROM @CurrentFiles WHERE [Type] = 'DISK' AND FileExists = 1))
       OR EXISTS(SELECT * FROM @CurrentFiles WHERE [Type] = 'URL' AND Mirror = 1)
       BEGIN
         SET @CurrentFormat = 1
@@ -4613,9 +4604,8 @@ BEGIN
       IF @CurrentBackupOutput = 0 AND @Verify = 'Y'
       BEGIN
         -- Get the position of the backup set, if it has been appended to an existing file
-        IF EXISTS (SELECT * FROM @CurrentFiles WHERE [Type] = 'DISK' AND Mirror = 0)
+        IF EXISTS (SELECT * FROM @CurrentFiles WHERE [Type] = 'DISK' AND Mirror = 0 AND FileNumber = 1 AND (FileExists = 1 OR FileExists IS NULL))
         AND @BackupSoftware IS NULL AND @Init = 'N' AND @CurrentFormat = 0 AND @Execute = 'Y'
-        AND (@CurrentBackupFileExists = 1 OR @CurrentBackupFileExists IS NULL)
         BEGIN
           SELECT TOP 1 @CurrentBackupSetPosition = backupset.position
           FROM msdb.dbo.backupset backupset
@@ -4951,10 +4941,6 @@ BEGIN
     SET @CurrentLogShippingRole = NULL
     SET @CurrentIsSeeding = NULL
     SET @CurrentBackupOperationSupportedOnSecondaryReplicas = NULL
-    SET @CurrentFirstFilePath = NULL
-    SET @CurrentBackupFileExists = NULL
-    SET @CurrentFirstMirrorFilePath = NULL
-    SET @CurrentMirrorBackupFileExists = NULL
     SET @CurrentFormat = NULL
     SET @CurrentBackupSetPosition = NULL
     SET @CurrentLastLogBackup = NULL
