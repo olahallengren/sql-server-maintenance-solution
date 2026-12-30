@@ -14,17 +14,17 @@ The Required column shows whether the workflow is a required check, that has to 
 |---|---|---|---|---|
 | Check scripts | `check-scripts.yml` | Every pull request to main, and every merge to main | Four jobs. `checksums`: every script is listed in SHA256SUMS.txt and the checksums are current. `versions`: every script has the same version timestamp. `timestamp`: the version timestamp moves forward (this is only checked for a pull request). `installers`: the installation scripts are the header, the separate scripts and the footer. | Yes |
 | Check coding standards in scripts | `check-coding-standards-in-scripts.yml` | Pull requests to main that change MaintenanceSolution.sql or the workflow file | Checks the coding standards of the scripts. | No |
-| Check documentation | `check-documentation.yml` | Every pull request to main | One job, `documentation`. Checks that the files in docs are the same as the pages in the website folder, and that each page has the same parameters as its stored procedure, in the same order. | Yes |
+| Check documentation | `check-documentation.yml` | Every pull request to main, and every merge to main | One job, `documentation`. Checks that the files in docs are the same as the pages in the website folder, and that each page has the same parameters as its stored procedure, in the same order. | Yes |
 
 ## Test workflows
 
-The test workflows install and run real software on the runner. They run for a pull request and do not run again after the merge.
+The test workflows install and run real software on the runner. The two script tests run for a pull request and do not run again after the merge. Test website runs again on main after every merge.
 
 | Workflow | File | Runs | What it does | Required |
 |---|---|---|---|---|
 | Test scripts on Linux | `test-scripts-on-linux.yml` | Pull requests to main that change MaintenanceSolution.sql or the workflow file | Installs MaintenanceSolution.sql on SQL Server in the container images that Microsoft publishes, and checks that the objects and the jobs were created. Then it installs the script a second time, and checks that the objects and the jobs are the same as before. 18 jobs. | No |
 | Test scripts on Windows | `test-scripts-on-windows.yml` | Pull requests to main that change MaintenanceSolution.sql or the workflow file | The same test on Windows Server 2025. Each job checks the disk sector sizes, downloads the setup media and the latest update, installs SQL Server, and then installs and checks the scripts, also a second time. 18 jobs. | No |
-| Test website | `test-website.yml` | Every pull request to main | One job, `website`. Checks that the files can be deployed, builds the website on an Apache web server on the runner, tests it, and checks the pages and the style sheet for valid HTML and CSS. Nothing is uploaded and the live site is not contacted. | Yes |
+| Test website | `test-website.yml` | Every pull request to main, and every merge to main | One job, `website`. Checks that the files can be deployed, builds the website on an Apache web server on the runner, tests it, and checks the pages and the style sheet for valid HTML and CSS. Nothing is uploaded and the live site is not contacted. | Yes |
 
 The 18 jobs in the two script tests are 9 versions and editions, each with the server collations SQL_Latin1_General_CP1_CI_AS and SQL_Latin1_General_CP1_CS_AS:
 
@@ -60,16 +60,16 @@ The four deploy workflows work in the same way:
 
 | Change | On the pull request | After the merge |
 |---|---|---|
-| DatabaseBackup.sql, DatabaseIntegrityCheck.sql, IndexOptimize.sql, CommandExecute.sql or another of the separate scripts, together with MaintenanceSolution.sql (a change to a script, or a release) | Check scripts, Check coding standards in scripts, Check documentation, Test scripts on Linux, Test scripts on Windows, Test website | Check scripts, Create tag from version header, Deploy scripts to website |
-| The website folder only | Check scripts, Check documentation, Test website | Check scripts, Deploy pages to website |
-| The misc folder only | Check scripts, Check documentation, Test website | Check scripts, Deploy misc scripts to website |
-| The docs folder only | Check scripts, Check documentation, Test website | Check scripts |
-| A workflow file only | Check scripts, Check documentation, Test website, and the workflow itself when it is a check or a test workflow | Check scripts |
-| Any other file | Check scripts, Check documentation, Test website | Check scripts |
+| DatabaseBackup.sql, DatabaseIntegrityCheck.sql, IndexOptimize.sql, CommandExecute.sql or another of the separate scripts, together with MaintenanceSolution.sql (a change to a script, or a release) | Check scripts, Check coding standards in scripts, Check documentation, Test scripts on Linux, Test scripts on Windows, Test website | Check scripts, Check documentation, Test website, Create tag from version header, Deploy scripts to website |
+| The website folder only | Check scripts, Check documentation, Test website | Check scripts, Check documentation, Test website, Deploy pages to website |
+| The misc folder only | Check scripts, Check documentation, Test website | Check scripts, Check documentation, Test website, Deploy misc scripts to website |
+| The docs folder only | Check scripts, Check documentation, Test website | Check scripts, Check documentation, Test website |
+| A workflow file only | Check scripts, Check documentation, Test website, and the workflow itself when it is a check or a test workflow | Check scripts, Check documentation, Test website |
+| Any other file | Check scripts, Check documentation, Test website | Check scripts, Check documentation, Test website |
 
 A change to one of the separate scripts always changes MaintenanceSolution.sql as well, because the `installers` job in Check scripts requires MaintenanceSolution.sql to be the header, the separate scripts and the footer. That is why the workflows only look for a change to MaintenanceSolution.sql.
 
-Check scripts, Check documentation and Test website run for every pull request, because they are required checks.
+Check scripts, Check documentation and Test website run for every pull request, because they are required checks. They also run on main after every merge.
 
 ## Required checks
 
@@ -92,4 +92,4 @@ A workflow with a required check must start for every pull request to main, so t
 
 Test website downloads Apache and the HTML checker in every run. When a download fails, the check fails for a reason that has nothing to do with the pull request. Then the run has to be started again, with "Re-run jobs", before the pull request can be merged.
 
-"Require branches to be up to date before merging" is off. A pull request can be merged when main has changed after its checks ran. Check scripts runs again on main after every merge. Check documentation and Test website do not.
+"Require branches to be up to date before merging" is off. A pull request can be merged when main has changed after its checks ran. Two pull requests that each pass can therefore give a main that does not pass. That is why the three workflows with required checks run again on main after every merge: such a problem is found on the merge that caused it, and not on the next pull request, which it would block. The run after a merge does not stop anything. The merge is done, and the deploy workflows start at the same time.

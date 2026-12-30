@@ -3,7 +3,9 @@ name: Check documentation
 # Verifies that the documentation in the docs directory is the same as on the pages in the website directory.
 # The pages are the source. The files in docs are for reading the documentation on GitHub.
 # Verifies also that each page has the same parameters as its stored procedure, in the same order.
-# The check runs for every pull request to main. It does not run again after the merge. It can also be started manually.
+# The check runs for every pull request to main, and again on main after every merge. It can also be started manually.
+# The run after a merge is there because a pull request can be merged when main has changed after its checks ran.
+# Two pull requests that each pass can together give a main where the files in docs are not the same as the pages.
 # It is a required check: the job documentation has to pass before a pull request can be merged.
 # That is why there is no paths filter here. With a filter, the check would not start for a pull request that changes other files,
 # and such a pull request would wait for it forever.
@@ -12,6 +14,9 @@ on:
   pull_request:
     branches:
       - main
+  push:
+    branches:
+      - main                      # confirms that main itself is correct after a merge
   workflow_dispatch:              # adds a manual "Run workflow" button, handy for testing
 
 permissions:
