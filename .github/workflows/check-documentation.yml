@@ -3,23 +3,22 @@ name: Check documentation
 # Verifies that the documentation in the docs directory is the same as on the pages in the website directory.
 # The pages are the source. The files in docs are for reading the documentation on GitHub.
 # Verifies also that each page has the same parameters as its stored procedure, in the same order.
+# The check runs for every pull request to main. It does not run again after the merge. It can also be started manually.
+# It is a required check: the job documentation has to pass before a pull request can be merged.
+# That is why there is no paths filter here. With a filter, the check would not start for a pull request that changes other files,
+# and such a pull request would wait for it forever.
 
 on:
   pull_request:
     branches:
       - main
-    paths:                        # only when a page, a file in docs, the scripts or this workflow is changed
-      - website/**
-      - docs/**
-      - MaintenanceSolution.sql
-      - .github/workflows/check-documentation.yml
   workflow_dispatch:              # adds a manual "Run workflow" button, handy for testing
 
 permissions:
   contents: read         # the workflow only reads the repository
 
 jobs:
-  documentation:
+  documentation:                  # the name of the required check in the ruleset for the main branch
     runs-on: ubuntu-latest
     timeout-minutes: 5            # stops a job that hangs
     steps:
