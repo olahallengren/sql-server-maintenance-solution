@@ -407,6 +407,7 @@
 </table>
 <p>The StatisticsResample option in IndexOptimize uses the RESAMPLE option in the SQL Server <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/update-statistics-transact-sql">UPDATE STATISTICS</a> command.</p>
 <p>You cannot combine the options StatisticsSample and StatisticsResample.</p>
+<p>For incremental statistics that are updated on the partition level (PartitionLevel = Y), IndexOptimize adds the RESAMPLE option automatically. This is a requirement in SQL Server. The SAMPLE, FULLSCAN, and PERSIST_SAMPLE_PERCENT options are not used for these statistics.</p>
 
 <h3 id="PartitionLevel">PartitionLevel</h3>
 <p>Maintain partitioned indexes on the partition level. If this parameter is set to Y, the fragmentation level and page count are checked for each partition. The appropriate index maintenance (reorganize or rebuild) is then performed for each partition.</p>
