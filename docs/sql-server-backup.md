@@ -325,7 +325,7 @@ The NoRecovery option in DatabaseBackup uses the NORECOVERY option in the SQL Se
 
 ### URL
 
-Specify the URL for backup to Azure Blob Storage or S3-compatible storage. The URL has to start with https:// for Azure Blob Storage, and with s3:// for S3-compatible storage. If you specify multiple URLs, then the backup files are striped evenly across the URLs. Specify multiple URLs by using the comma (,).
+Specify the URL for backup to Azure Blob Storage or S3-compatible storage. The URL has to start with https:// for Azure Blob Storage, and with s3:// for S3-compatible storage. For Azure Blob Storage, the URL has to include a container. For S3-compatible storage, the URL can be a bucket, or a folder in a bucket. If you specify multiple URLs, then the backup files are striped evenly across the URLs. Specify multiple URLs by using the comma (,).
 
 The URL option in DatabaseBackup uses the URL option in the SQL Server [BACKUP](https://learn.microsoft.com/en-us/sql/t-sql/statements/backup-transact-sql) command.
 
@@ -366,7 +366,7 @@ Specify whether old backup files in the mirror directory should be deleted befor
 
 ### MirrorURL
 
-Specify one or more URLs for a mirrored backup to Azure Blob Storage or S3-compatible storage.
+Specify one or more URLs for a mirrored backup to Azure Blob Storage or S3-compatible storage. The URL has to start with https:// for Azure Blob Storage, and with s3:// for S3-compatible storage. For Azure Blob Storage, the URL has to include a container. For S3-compatible storage, the URL can be a bucket, or a folder in a bucket.
 
 The MirrorURL option in DatabaseBackup uses the MIRROR TO URL option in the SQL Server [BACKUP](https://learn.microsoft.com/en-us/sql/t-sql/statements/backup-transact-sql) command.
 
@@ -878,7 +878,7 @@ EXECUTE dbo.DatabaseBackup
 ```sql
 EXECUTE dbo.DatabaseBackup
 @Databases = 'USER_DATABASES',
-@URL = 's3://myaccount.s3.us-east-1.amazonaws.com/mybucket',
+@URL = 's3://mybucket.s3.us-east-1.amazonaws.com/myfolder',
 @BackupType = 'FULL',
 @Compress = 'Y',
 @Verify = 'Y',
