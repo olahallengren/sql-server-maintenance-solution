@@ -234,6 +234,41 @@ New-Item "$ScriptDirectoryCurrentBuild" -Type directory | Out-Null
 # Copy files from workspace to current build
 Copy-Item (Join-Path $ScriptDirectoryWorkspace "*") -Destination $ScriptDirectoryCurrentBuild
 
+# Update the stored procedures in the database
+# The version timestamp is only updated in the scripts above, so without this step the stored procedures in the database keep the version timestamp of an earlier build.
+# The stored procedure scripts of the current build are executed in the database, so that the database has the same code and the same version timestamp as the build.
+# The table scripts have no version timestamp, so they are not executed.
+# This is the last step, so the database is not changed if any of the steps above fails.
+$ObjectNames = "CommandExecute",
+               "DatabaseBackup",
+               "DatabaseIntegrityCheck",
+               "IndexOptimize"
+
+ForEach ($ObjectName in $ObjectNames)
+{
+  $FileName = Join-Path $ScriptDirectoryCurrentBuild "$ObjectName.sql"
+  try
+  {
+    $Server.Databases[$DatabaseName].ExecuteNonQuery([System.IO.File]::ReadAllText($FileName))
+  }
+  catch
+  {
+    throw "The build is complete, but the stored procedure $ObjectName could not be updated in the database $DatabaseName on the server $ServerName. $($_.Exception.GetBaseException().Message)"
+  }
+}
+
+# Verify that the stored procedures in the database have the version timestamp of the current build
+ForEach ($ObjectName in $ObjectNames)
+{
+  $Query = "SELECT OBJECT_DEFINITION(OBJECT_ID(N'[dbo].[$ObjectName]')) AS ObjectDefinition"
+  $Definition = [string]$Server.Databases[$DatabaseName].ExecuteWithResults($Query).Tables[0].Rows[0]["ObjectDefinition"]
+  $Index = $Definition.IndexOf("Version:")
+  If (($Index -lt 0) -or (-not $Definition.Substring($Index).StartsWith($VersionKeyword + $VersionTimestamp)))
+  {
+    throw "The stored procedure $ObjectName in the database $DatabaseName on the server $ServerName does not have the version timestamp $VersionTimestamp."
+  }
+}
+
 }
 catch
 {
