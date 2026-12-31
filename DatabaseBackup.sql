@@ -95,7 +95,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-12-30 02:04:57                                                               //--
+  --// Version: 2026-12-31 20:52:23                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -222,12 +222,15 @@ BEGIN
 
   DECLARE @Directories TABLE (ID int PRIMARY KEY,
                               DirectoryPath nvarchar(max),
+                              DirectoryPathNormalized nvarchar(max),
                               Mirror bit,
                               Completed bit)
 
   DECLARE @URLs TABLE (ID int PRIMARY KEY,
                        DirectoryPath nvarchar(max),
-                       Mirror bit)
+                       DirectoryPathNormalized nvarchar(max),
+                       Mirror bit,
+                       URLType nvarchar(max))
 
   DECLARE @DirectoryInfo TABLE (FileExists bit,
                                 FileIsADirectory bit,
@@ -985,6 +988,19 @@ BEGIN
   OPTION (MAXRECURSION 0)
 
   ----------------------------------------------------------------------------------------------------
+  --// Get directory separator                                                                    //--
+  ----------------------------------------------------------------------------------------------------
+
+  SELECT @DirectorySeparator = CASE
+  WHEN @URL IS NOT NULL THEN '/'
+  WHEN @HostPlatform = 'Windows' THEN '\'
+  WHEN @HostPlatform = 'Linux' THEN '/'
+  END
+
+  UPDATE @Directories
+  SET DirectoryPathNormalized = CASE WHEN RIGHT(DirectoryPath,1) = @DirectorySeparator THEN LEFT(DirectoryPath,LEN(DirectoryPath) - 1) ELSE DirectoryPath END
+
+  ----------------------------------------------------------------------------------------------------
   --// Check directories                                                                          //--
   ----------------------------------------------------------------------------------------------------
 
@@ -994,7 +1010,7 @@ BEGIN
     VALUES('The value for the parameter @Directory is not supported. Specify a local path (e.g. D:\Backup), a UNC path (e.g. \\Server\Share), a path starting with / on Linux, or NUL, without leading or trailing spaces. See https://ola.hallengren.com/sql-server-backup.html#Directory', 16, 1)
   END
 
-  IF EXISTS (SELECT * FROM @Directories GROUP BY DirectoryPath HAVING COUNT(*) <> 1)
+  IF EXISTS (SELECT * FROM @Directories GROUP BY DirectoryPathNormalized HAVING COUNT(*) <> 1)
   BEGIN
     INSERT INTO @Errors ([Message], Severity, [State])
     VALUES('The same directory has been specified multiple times in the parameters @Directory and @MirrorDirectory. See https://ola.hallengren.com/sql-server-backup.html', 16, 1)
@@ -1118,8 +1134,8 @@ BEGIN
 
       INSERT INTO @DirectoryInfo (FileExists, FileIsADirectory, ParentDirectoryExists)
       SELECT file_exists,
-              file_is_a_directory,
-              parent_directory_exists
+             file_is_a_directory,
+             parent_directory_exists
       FROM sys.dm_os_file_exists (@CurrentRootDirectoryPath)
 
       IF NOT EXISTS (SELECT * FROM @DirectoryInfo WHERE FileExists = 0 AND FileIsADirectory = 1 AND ParentDirectoryExists = 1)
@@ -1200,16 +1216,27 @@ BEGIN
   OPTION (MAXRECURSION 0)
 
   ----------------------------------------------------------------------------------------------------
+  --// Get URL type                                                                               //--
+  ----------------------------------------------------------------------------------------------------
+
+  UPDATE @URLs
+  SET DirectoryPathNormalized = CASE WHEN RIGHT(DirectoryPath,1) = @DirectorySeparator THEN LEFT(DirectoryPath,LEN(DirectoryPath) - 1) ELSE DirectoryPath END,
+      URLType = CASE
+      WHEN DirectoryPath LIKE 'https://[^/]%/[^/]%' THEN 'AzureBlobStorage'
+      WHEN DirectoryPath LIKE 's3://[^/]%' THEN 'S3'
+      END
+
+  ----------------------------------------------------------------------------------------------------
   --// Check URLs                                                                                 //--
   ----------------------------------------------------------------------------------------------------
 
-  IF EXISTS(SELECT * FROM @URLs WHERE Mirror = 0 AND NOT (DirectoryPath LIKE 'https://%/%' OR DirectoryPath LIKE 's3://%/%'))
+  IF EXISTS(SELECT * FROM @URLs WHERE Mirror = 0 AND URLType IS NULL)
   BEGIN
     INSERT INTO @Errors ([Message], Severity, [State])
-    VALUES('The value for the parameter @URL is not supported. The URL has to start with https:// (Azure Blob Storage) or s3:// (S3-compatible storage). See https://ola.hallengren.com/sql-server-backup.html#URL', 16, 1)
+    VALUES('The value for the parameter @URL is not supported. The URL has to start with https:// (Azure Blob Storage) or s3:// (S3-compatible storage). For Azure Blob Storage, the URL has to include a container. See https://ola.hallengren.com/sql-server-backup.html#URL', 16, 1)
   END
 
-  IF EXISTS (SELECT * FROM @URLs GROUP BY DirectoryPath HAVING COUNT(*) <> 1)
+  IF EXISTS (SELECT * FROM @URLs GROUP BY DirectoryPathNormalized HAVING COUNT(*) <> 1)
   BEGIN
     INSERT INTO @Errors ([Message], Severity, [State])
     VALUES('The same URL has been specified multiple times in the parameters @URL and @MirrorURL. See https://ola.hallengren.com/sql-server-backup.html', 16, 1)
@@ -1221,14 +1248,14 @@ BEGIN
     VALUES('The number of URLs for the parameters @URL and @MirrorURL has to be the same. See https://ola.hallengren.com/sql-server-backup.html', 16, 1)
   END
 
-  IF EXISTS(SELECT * FROM @URLs WHERE DirectoryPath LIKE 's3://%/%') AND NOT (@Version >= 16 AND @EngineEdition IN(2, 3))
+  IF EXISTS(SELECT * FROM @URLs WHERE URLType = 'S3') AND NOT (@Version >= 16 AND @EngineEdition IN(2, 3))
   BEGIN
     INSERT INTO @Errors ([Message], Severity, [State])
     VALUES('Backup to S3-compatible storage is not supported in this version and edition of SQL Server. See https://ola.hallengren.com/sql-server-backup.html#URL', 16, 1)
   END
 
-  IF EXISTS(SELECT * FROM @URLs WHERE Mirror = 0 AND DirectoryPath LIKE 's3://%/%')
-  AND EXISTS(SELECT * FROM @URLs WHERE Mirror = 0 AND DirectoryPath LIKE 'https://%/%')
+  IF EXISTS(SELECT * FROM @URLs WHERE Mirror = 0 AND URLType = 'S3')
+  AND EXISTS(SELECT * FROM @URLs WHERE Mirror = 0 AND URLType = 'AzureBlobStorage')
   BEGIN
     INSERT INTO @Errors ([Message], Severity, [State])
     VALUES('Striped backups across S3-compatible storage and Azure Blob Storage are not supported. See https://ola.hallengren.com/sql-server-backup.html#URL', 16, 1)
@@ -1246,7 +1273,7 @@ BEGIN
     VALUES('The value for the parameter @URL is not supported. The maximum number of URLs when performing mirrored backups is 32. See https://ola.hallengren.com/sql-server-backup.html#URL', 16, 1)
   END
 
-  IF @URL IS NOT NULL AND @Credential IS NOT NULL AND (SELECT COUNT(*) FROM @URLs WHERE Mirror = 0) > 1
+  IF @URL IS NOT NULL AND @Credential IS NOT NULL AND EXISTS(SELECT * FROM @URLs WHERE Mirror = 0 AND URLType = 'AzureBlobStorage') AND (SELECT COUNT(*) FROM @URLs WHERE Mirror = 0) > 1
   BEGIN
     INSERT INTO @Errors ([Message], Severity, [State])
     VALUES('The value for the parameter @URL is not supported. Backup striping to URL with page blobs is not supported. See https://ola.hallengren.com/sql-server-backup.html#URL', 16, 1)
@@ -1254,36 +1281,18 @@ BEGIN
 
   ----------------------------------------------------------------------------------------------------
 
-  IF EXISTS(SELECT * FROM @URLs WHERE Mirror = 1 AND NOT (DirectoryPath LIKE 'https://%/%' OR DirectoryPath LIKE 's3://%/%'))
+  IF EXISTS(SELECT * FROM @URLs WHERE Mirror = 1 AND URLType IS NULL)
   BEGIN
     INSERT INTO @Errors ([Message], Severity, [State])
-    VALUES('The value for the parameter @MirrorURL is not supported. The URL has to start with https:// (Azure Blob Storage) or s3:// (S3-compatible storage). See https://ola.hallengren.com/sql-server-backup.html#MirrorURL', 16, 1)
+    VALUES('The value for the parameter @MirrorURL is not supported. The URL has to start with https:// (Azure Blob Storage) or s3:// (S3-compatible storage). For Azure Blob Storage, the URL has to include a container. See https://ola.hallengren.com/sql-server-backup.html#MirrorURL', 16, 1)
   END
 
-  IF (EXISTS(SELECT * FROM @URLs WHERE Mirror = 0 AND DirectoryPath LIKE 'https://%/%') AND EXISTS(SELECT * FROM @URLs WHERE Mirror = 1 AND DirectoryPath LIKE 's3://%/%'))
-  OR (EXISTS(SELECT * FROM @URLs WHERE Mirror = 0 AND DirectoryPath LIKE 's3://%/%') AND EXISTS(SELECT * FROM @URLs WHERE Mirror = 1 AND DirectoryPath LIKE 'https://%/%'))
+  IF (EXISTS(SELECT * FROM @URLs WHERE Mirror = 0 AND URLType = 'AzureBlobStorage') AND EXISTS(SELECT * FROM @URLs WHERE Mirror = 1 AND URLType = 'S3'))
+  OR (EXISTS(SELECT * FROM @URLs WHERE Mirror = 0 AND URLType = 'S3') AND EXISTS(SELECT * FROM @URLs WHERE Mirror = 1 AND URLType = 'AzureBlobStorage'))
   BEGIN
     INSERT INTO @Errors ([Message], Severity, [State])
     VALUES('Mirrored backups across S3-compatible storage and Azure Blob Storage are not supported. See https://ola.hallengren.com/sql-server-backup.html#MirrorURL', 16, 1)
   END
-
-  ----------------------------------------------------------------------------------------------------
-  --// Get directory separator                                                                    //--
-  ----------------------------------------------------------------------------------------------------
-
-  SELECT @DirectorySeparator = CASE
-  WHEN @URL IS NOT NULL THEN '/'
-  WHEN @HostPlatform = 'Windows' THEN '\'
-  WHEN @HostPlatform = 'Linux' THEN '/'
-  END
-
-  UPDATE @Directories
-  SET DirectoryPath = LEFT(DirectoryPath,LEN(DirectoryPath) - 1)
-  WHERE RIGHT(DirectoryPath,1) = @DirectorySeparator
-
-  UPDATE @URLs
-  SET DirectoryPath = LEFT(DirectoryPath,LEN(DirectoryPath) - 1)
-  WHERE RIGHT(DirectoryPath,1) = @DirectorySeparator
 
   ----------------------------------------------------------------------------------------------------
   --// Get maximum file path length                                                               //--
@@ -1646,7 +1655,7 @@ BEGIN
     VALUES('The parameter @BlockSize is not supported with Idera SQL Safe Backup. See https://ola.hallengren.com/sql-server-backup.html#BlockSize', 16, 1)
   END
 
-  IF @BlockSize IS NOT NULL AND @URL IS NOT NULL AND @Credential IS NOT NULL
+  IF @BlockSize IS NOT NULL AND @URL IS NOT NULL AND @Credential IS NOT NULL AND EXISTS(SELECT * FROM @URLs WHERE Mirror = 0 AND URLType = 'AzureBlobStorage')
   BEGIN
     INSERT INTO @Errors ([Message], Severity, [State])
     VALUES('BLOCKSIZE is not supported when backing up to URL with page blobs. See https://learn.microsoft.com/en-us/sql/relational-databases/backup-restore/sql-server-backup-to-url', 16, 1)
@@ -1686,25 +1695,25 @@ BEGIN
     VALUES('The value for the parameter @MaxTransferSize is not supported. The value has to be between 65536 and 4194304 when performing SQL Server native backups to disk. See https://ola.hallengren.com/sql-server-backup.html#MaxTransferSize', 16, 1)
   END
 
-  IF @BackupSoftware IS NULL AND @URL IS NOT NULL AND @Credential IS NULL AND NOT EXISTS(SELECT * FROM @URLs WHERE Mirror = 0 AND DirectoryPath LIKE 's3://%/%') AND (@Version >= 16 OR (@EngineEdition = 8 AND @ProductUpdateType = 'Continuous')) AND (@MaxTransferSize < 65536 OR @MaxTransferSize > 20971520)
+  IF @BackupSoftware IS NULL AND @URL IS NOT NULL AND @Credential IS NULL AND EXISTS(SELECT * FROM @URLs WHERE Mirror = 0 AND URLType = 'AzureBlobStorage') AND (@Version >= 16 OR (@EngineEdition = 8 AND @ProductUpdateType = 'Continuous')) AND (@MaxTransferSize < 65536 OR @MaxTransferSize > 20971520)
   BEGIN
     INSERT INTO @Errors ([Message], Severity, [State])
     VALUES('The value for the parameter @MaxTransferSize is not supported. The value has to be between 65536 and 20971520 when backing up to URL with block blobs on this version of SQL Server. See https://ola.hallengren.com/sql-server-backup.html#MaxTransferSize', 16, 1)
   END
 
-  IF @BackupSoftware IS NULL AND @URL IS NOT NULL AND @Credential IS NULL AND NOT EXISTS(SELECT * FROM @URLs WHERE Mirror = 0 AND DirectoryPath LIKE 's3://%/%') AND NOT (@Version >= 16 OR (@EngineEdition = 8 AND @ProductUpdateType = 'Continuous')) AND (@MaxTransferSize < 65536 OR @MaxTransferSize > 4194304)
+  IF @BackupSoftware IS NULL AND @URL IS NOT NULL AND @Credential IS NULL AND EXISTS(SELECT * FROM @URLs WHERE Mirror = 0 AND URLType = 'AzureBlobStorage') AND NOT (@Version >= 16 OR (@EngineEdition = 8 AND @ProductUpdateType = 'Continuous')) AND (@MaxTransferSize < 65536 OR @MaxTransferSize > 4194304)
   BEGIN
     INSERT INTO @Errors ([Message], Severity, [State])
     VALUES('The value for the parameter @MaxTransferSize is not supported. The value has to be between 65536 and 4194304 when backing up to URL with block blobs on this version of SQL Server. See https://ola.hallengren.com/sql-server-backup.html#MaxTransferSize', 16, 1)
   END
 
-  IF @BackupSoftware IS NULL AND @URL IS NOT NULL AND @Credential IS NULL AND EXISTS(SELECT * FROM @URLs WHERE Mirror = 0 AND DirectoryPath LIKE 's3://%/%') AND (@MaxTransferSize < 5242880 OR @MaxTransferSize > 20971520)
+  IF @BackupSoftware IS NULL AND @URL IS NOT NULL AND EXISTS(SELECT * FROM @URLs WHERE Mirror = 0 AND URLType = 'S3') AND (@MaxTransferSize < 5242880 OR @MaxTransferSize > 20971520)
   BEGIN
     INSERT INTO @Errors ([Message], Severity, [State])
     VALUES('The value for the parameter @MaxTransferSize is not supported. The value has to be between 5242880 and 20971520 when backing up to S3-compatible storage. See https://ola.hallengren.com/sql-server-backup.html#MaxTransferSize', 16, 1)
   END
 
-  IF @URL IS NOT NULL AND @Credential IS NOT NULL AND @MaxTransferSize IS NOT NULL
+  IF @URL IS NOT NULL AND @Credential IS NOT NULL AND EXISTS(SELECT * FROM @URLs WHERE Mirror = 0 AND URLType = 'AzureBlobStorage') AND @MaxTransferSize IS NOT NULL
   BEGIN
     INSERT INTO @Errors ([Message], Severity, [State])
     VALUES('MAXTRANSFERSIZE is not supported when backing up to URL with page blobs. See https://learn.microsoft.com/en-us/sql/relational-databases/backup-restore/sql-server-backup-to-url', 16, 1)
@@ -1760,7 +1769,7 @@ BEGIN
     VALUES('The value for the parameter @NumberOfFiles is not supported. The number of files has to be evenly divisible by the number of directories. See https://ola.hallengren.com/sql-server-backup.html#NumberOfFiles', 16, 1)
   END
 
-  IF @URL IS NOT NULL AND @Credential IS NOT NULL AND @NumberOfFiles <> 1
+  IF @URL IS NOT NULL AND @Credential IS NOT NULL AND EXISTS(SELECT * FROM @URLs WHERE Mirror = 0 AND URLType = 'AzureBlobStorage') AND @NumberOfFiles <> 1
   BEGIN
     INSERT INTO @Errors ([Message], Severity, [State])
     VALUES('Backup striping to URL with page blobs is not supported. See https://learn.microsoft.com/en-us/sql/relational-databases/backup-restore/sql-server-backup-to-url', 16, 1)
@@ -1842,7 +1851,7 @@ BEGIN
     VALUES('The parameters @MaxFileSize and @NumberOfFiles cannot be used together. See https://ola.hallengren.com/sql-server-backup.html', 16, 1)
   END
 
-  IF @URL IS NOT NULL AND @Credential IS NOT NULL AND @MaxFileSize IS NOT NULL
+  IF @URL IS NOT NULL AND @Credential IS NOT NULL AND EXISTS(SELECT * FROM @URLs WHERE Mirror = 0 AND URLType = 'AzureBlobStorage') AND @MaxFileSize IS NOT NULL
   BEGIN
     INSERT INTO @Errors ([Message], Severity, [State])
     VALUES('The value for the parameter @MaxFileSize is not supported. Backup striping to URL with page blobs is not supported. See https://ola.hallengren.com/sql-server-backup.html#MaxFileSize', 16, 1)
@@ -2238,7 +2247,7 @@ BEGIN
     VALUES('The parameter @MirrorURL can only be used together with @URL. See https://ola.hallengren.com/sql-server-backup.html#MirrorURL', 16, 1)
   END
 
-  IF @MirrorURL IS NOT NULL AND @Credential IS NOT NULL
+  IF @MirrorURL IS NOT NULL AND @Credential IS NOT NULL AND EXISTS(SELECT * FROM @URLs WHERE Mirror = 0 AND URLType = 'AzureBlobStorage')
   BEGIN
     INSERT INTO @Errors ([Message], Severity, [State])
     VALUES('The value for the parameter @MirrorURL is not supported. Mirrored backup to URL with page blobs is not supported. See https://ola.hallengren.com/sql-server-backup.html#MirrorURL', 16, 1)
@@ -2694,7 +2703,7 @@ BEGIN
 
   ----------------------------------------------------------------------------------------------------
 
-  IF @BackupOptions IS NOT NULL AND NOT EXISTS(SELECT * FROM @URLs WHERE DirectoryPath LIKE 's3://%/%')
+  IF @BackupOptions IS NOT NULL AND NOT EXISTS(SELECT * FROM @URLs WHERE URLType = 'S3')
   BEGIN
     INSERT INTO @Errors ([Message], Severity, [State])
     VALUES('The parameter @BackupOptions can only be used when backing up to S3-compatible storage. See https://ola.hallengren.com/sql-server-backup.html#BackupOptions', 16, 1)
@@ -3756,7 +3765,7 @@ BEGIN
 
       INSERT INTO @CurrentDirectories (ID, DirectoryPath, Mirror, DirectoryNumber, IsSubdirectory, CheckCompleted, CreateCompleted, CleanupCompleted)
       SELECT ROW_NUMBER() OVER (ORDER BY ID),
-             DirectoryPath + CASE WHEN DirectoryPath = 'NUL' THEN '' WHEN NULLIF(@CurrentDirectoryStructure,'') IS NOT NULL THEN @DirectorySeparator + @CurrentDirectoryStructure ELSE '' END,
+             DirectoryPathNormalized + CASE WHEN DirectoryPath = 'NUL' THEN '' WHEN NULLIF(@CurrentDirectoryStructure,'') IS NOT NULL THEN @DirectorySeparator + @CurrentDirectoryStructure ELSE '' END,
              Mirror,
              ROW_NUMBER() OVER (PARTITION BY Mirror ORDER BY ID ASC),
              CASE WHEN DirectoryPath = 'NUL' THEN 0 WHEN NULLIF(@CurrentDirectoryStructure,'') IS NOT NULL THEN 1 ELSE 0 END,
@@ -3768,7 +3777,7 @@ BEGIN
 
       INSERT INTO @CurrentURLs (ID, DirectoryPath, Mirror, DirectoryNumber)
       SELECT ROW_NUMBER() OVER (ORDER BY ID),
-             DirectoryPath + CASE WHEN NULLIF(@CurrentDirectoryStructure,'') IS NOT NULL THEN @DirectorySeparator + @CurrentDirectoryStructure ELSE '' END,
+             DirectoryPathNormalized + CASE WHEN NULLIF(@CurrentDirectoryStructure,'') IS NOT NULL THEN @DirectorySeparator + @CurrentDirectoryStructure ELSE '' END,
              Mirror,
              ROW_NUMBER() OVER (PARTITION BY Mirror ORDER BY ID ASC)
       FROM @URLs
