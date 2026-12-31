@@ -14,7 +14,10 @@ The Required column shows whether the workflow is a required check, that has to 
 |---|---|---|---|---|
 | Check scripts | `check-scripts.yml` | Every pull request to main, and every merge to main | Four jobs. `checksums`: every script is listed in SHA256SUMS.txt and the checksums are current. `versions`: every script has the same version timestamp. `timestamp`: the version timestamp moves forward (this is only checked for a pull request). `installers`: the installation scripts are the header, the separate scripts and the footer. | Yes |
 | Check coding standards in scripts | `check-coding-standards-in-scripts.yml` | Pull requests to main that change MaintenanceSolution.sql or the workflow file | Checks the coding standards of the scripts. | No |
+| Check files | `check-files.yml` | Every pull request to main, and every merge to main | One job, `files`. Checks that every file is in a folder where it is allowed. The workflow has a list of the folders in the repository, with the file names that are allowed in each folder. A file in the wrong folder, or in a folder that is not in the list, fails the check. | Yes |
 | Check documentation | `check-documentation.yml` | Every pull request to main, and every merge to main | One job, `documentation`. Checks that the files in docs are the same as the pages in the website folder, and that each page has the same parameters as its stored procedure, in the same order. | Yes |
+
+When a new kind of file or a new folder is added on purpose, the list in `check-files.yml` has to be updated in the same pull request.
 
 ## Test workflows
 
@@ -60,20 +63,20 @@ The four deploy workflows work in the same way:
 
 | Change | On the pull request | After the merge |
 |---|---|---|
-| DatabaseBackup.sql, DatabaseIntegrityCheck.sql, IndexOptimize.sql, CommandExecute.sql or another of the separate scripts, together with MaintenanceSolution.sql (a change to a script, or a release) | Check scripts, Check coding standards in scripts, Check documentation, Test scripts on Linux, Test scripts on Windows, Test website | Check scripts, Check documentation, Test website, Create tag from version header, Deploy scripts to website |
-| The website folder only | Check scripts, Check documentation, Test website | Check scripts, Check documentation, Test website, Deploy pages to website |
-| The misc folder only | Check scripts, Check documentation, Test website | Check scripts, Check documentation, Test website, Deploy misc scripts to website |
-| The docs folder only | Check scripts, Check documentation, Test website | Check scripts, Check documentation, Test website |
-| A workflow file only | Check scripts, Check documentation, Test website, and the workflow itself when it is a check or a test workflow | Check scripts, Check documentation, Test website |
-| Any other file | Check scripts, Check documentation, Test website | Check scripts, Check documentation, Test website |
+| DatabaseBackup.sql, DatabaseIntegrityCheck.sql, IndexOptimize.sql, CommandExecute.sql or another of the separate scripts, together with MaintenanceSolution.sql (a change to a script, or a release) | Check scripts, Check files, Check coding standards in scripts, Check documentation, Test scripts on Linux, Test scripts on Windows, Test website | Check scripts, Check files, Check documentation, Test website, Create tag from version header, Deploy scripts to website |
+| The website folder only | Check scripts, Check files, Check documentation, Test website | Check scripts, Check files, Check documentation, Test website, Deploy pages to website |
+| The misc folder only | Check scripts, Check files, Check documentation, Test website | Check scripts, Check files, Check documentation, Test website, Deploy misc scripts to website |
+| The docs folder only | Check scripts, Check files, Check documentation, Test website | Check scripts, Check files, Check documentation, Test website |
+| A workflow file only | Check scripts, Check files, Check documentation, Test website, and the workflow itself when it is a check or a test workflow | Check scripts, Check files, Check documentation, Test website |
+| Any other file | Check scripts, Check files, Check documentation, Test website | Check scripts, Check files, Check documentation, Test website |
 
 A change to one of the separate scripts always changes MaintenanceSolution.sql as well, because the `installers` job in Check scripts requires MaintenanceSolution.sql to be the header, the separate scripts and the footer. That is why the workflows only look for a change to MaintenanceSolution.sql.
 
-Check scripts, Check documentation and Test website run for every pull request, because they are required checks. They also run on main after every merge.
+Check scripts, Check files, Check documentation and Test website run for every pull request, because they are required checks. They also run on main after every merge.
 
 ## Required checks
 
-The ruleset for the main branch has six required status checks:
+The ruleset for the main branch has seven required status checks:
 
 | Check | Workflow | File |
 |---|---|---|
@@ -81,15 +84,16 @@ The ruleset for the main branch has six required status checks:
 | `versions` | Check scripts | `check-scripts.yml` |
 | `installers` | Check scripts | `check-scripts.yml` |
 | `timestamp` | Check scripts | `check-scripts.yml` |
+| `files` | Check files | `check-files.yml` |
 | `documentation` | Check documentation | `check-documentation.yml` |
 | `website` | Test website | `test-website.yml` |
 
-A pull request cannot be merged until these six have passed. All the other checks and tests are shown on the pull request, but they do not stop a merge.
+A pull request cannot be merged until these seven have passed. All the other checks and tests are shown on the pull request, but they do not stop a merge.
 
 The names in the ruleset are the job names in the workflow files. When one of these jobs is renamed, the ruleset has to be updated with the new name. Otherwise the check with the old name waits forever and no pull request can be merged.
 
-A workflow with a required check must start for every pull request to main, so the three workflows above have no `paths` filter. With a filter, the workflow would not start for a pull request that changes other files, and that pull request would wait for the check forever.
+A workflow with a required check must start for every pull request to main, so the four workflows above have no `paths` filter. With a filter, the workflow would not start for a pull request that changes other files, and that pull request would wait for the check forever.
 
 Test website downloads Apache and the HTML checker in every run. When a download fails, the check fails for a reason that has nothing to do with the pull request. Then the run has to be started again, with "Re-run jobs", before the pull request can be merged.
 
-"Require branches to be up to date before merging" is off. A pull request can be merged when main has changed after its checks ran. Two pull requests that each pass can therefore give a main that does not pass. That is why the three workflows with required checks run again on main after every merge: such a problem is found on the merge that caused it, and not on the next pull request, which it would block. The run after a merge does not stop anything. The merge is done, and the deploy workflows start at the same time.
+"Require branches to be up to date before merging" is off. A pull request can be merged when main has changed after its checks ran. Two pull requests that each pass can therefore give a main that does not pass. That is why the four workflows with required checks run again on main after every merge: such a problem is found on the merge that caused it, and not on the next pull request, which it would block. The run after a merge does not stop anything. The merge is done, and the deploy workflows start at the same time.

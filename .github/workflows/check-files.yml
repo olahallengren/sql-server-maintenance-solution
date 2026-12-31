@@ -1,0 +1,96 @@
+name: Check files
+
+# Verifies that every file in the repository is in a folder where it is allowed.
+# A file that is uploaded to the wrong folder, for example a page in the root instead of in the website folder, is found here.
+# The check runs for every pull request to main, and again on main after every merge. It can also be started manually.
+# The run after a merge is there because a pull request can be merged when main has changed after its checks ran.
+# It is a required check: the job files has to pass before a pull request can be merged.
+# That is why there is no paths filter here. With a filter, the check would not start for a pull request that changes other files,
+# and such a pull request would wait for it forever.
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main                      # confirms that main itself is correct after a merge
+  workflow_dispatch:              # adds a manual "Run workflow" button, handy for testing
+
+permissions:
+  contents: read         # the workflow only reads the repository
+
+jobs:
+  files:                          # the name of the required check in the ruleset for the main branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 5            # stops a job that hangs
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+
+      - name: Check that every file is in a folder where it is allowed
+        run: |
+          set -u
+
+          # One line per folder: the folder, a colon, and the file names that are allowed in that folder.
+          # * stands for any characters, so *.sql is every file whose name ends in .sql. The names are case-sensitive.
+          # "." is the root of the repository. A folder that is not listed here is not allowed at all.
+          # When a new kind of file or a new folder is added on purpose, add it to this list in the same pull request.
+          ALLOWED='
+          .: *.sql SHA256SUMS.txt README.md LICENSE .gitattributes
+          .github: CONTRIBUTING.md
+          .github/ISSUE_TEMPLATE: *.md
+          .github/workflows: *.yml README.md
+          build: *.ps1
+          build/header-and-footer: *.sql
+          docs: *.md
+          misc: *.sql
+          website: *.html .htaccess robots.txt sitemap.xml
+          website/.well-known: security.txt
+          website/images: *.png
+          website/includes: *.html
+          website/styles: *.css
+          '
+
+          FAILED=0
+          COUNT=0
+          # git ls-files lists every file in the repository, with its folder. core.quotepath=off shows names with other characters than a-z as they are.
+          while IFS= read -r FILE; do
+            COUNT=$((COUNT + 1))
+            FOLDER=$(dirname "$FILE")
+            NAME=$(basename "$FILE")
+            LABEL="the folder $FOLDER"
+            if [ "$FOLDER" = "." ]; then
+              LABEL="the root"
+            fi
+            # The names that are allowed in the folder of this file. Empty when the folder is not in the list.
+            PATTERNS=$(printf '%s\n' "$ALLOWED" | awk -v folder="$FOLDER" -F': ' '$1 == folder {print $2}')
+            if [ -z "$PATTERNS" ]; then
+              echo "NOT ALLOWED  $FILE  ($LABEL is not in the list)"
+              FAILED=1
+              continue
+            fi
+            FOUND=0
+            set -f                # the * in the list is compared with the name below, and is not replaced by the files in the current folder
+            for PATTERN in $PATTERNS; do
+              if [[ "$NAME" == $PATTERN ]]; then
+                FOUND=1
+              fi
+            done
+            set +f
+            if [ "$FOUND" -eq 0 ]; then
+              echo "NOT ALLOWED  $FILE  ($LABEL only allows: $PATTERNS)"
+              FAILED=1
+            fi
+          done < <(git -c core.quotepath=off ls-files)
+
+          if [ "$COUNT" -eq 0 ]; then
+            echo "No files were found. The repository is expected to have files."
+            exit 1
+          fi
+          if [ "$FAILED" -ne 0 ]; then
+            echo
+            echo "One or more files are in a folder where they are not allowed. Move the file to the right folder, or add it to the list in this step if it is there on purpose."
+            exit 1
+          fi
+          echo "All $COUNT files are in a folder where they are allowed."
