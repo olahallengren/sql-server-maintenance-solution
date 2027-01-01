@@ -28,6 +28,12 @@
 
 <h1>Version History</h1>
 
+<h2>1 January 2027</h2>
+
+<p>Added support for backup to S3-compatible storage on SQL Server 2022 and later, Express Edition.</p>
+
+<p>Added a check that the @Credential parameter is not used when backing up to Azure Blob Storage on Linux. SQL Server on Linux does not support backup to page blobs.</p>
+
 <h2>31 December 2026</h2>
 
 <p>Added support for using the @Credential parameter with striped and mirrored backups, multiple backup files, @MaxFileSize, @MaxTransferSize, and @BlockSize when backing up to S3-compatible storage.</p>
