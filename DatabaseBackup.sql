@@ -95,7 +95,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2026-12-31 20:52:23                                                               //--
+  --// Version: 2027-01-01 15:09:35                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -1248,7 +1248,7 @@ BEGIN
     VALUES('The number of URLs for the parameters @URL and @MirrorURL has to be the same. See https://ola.hallengren.com/sql-server-backup.html', 16, 1)
   END
 
-  IF EXISTS(SELECT * FROM @URLs WHERE URLType = 'S3') AND NOT (@Version >= 16 AND @EngineEdition IN(2, 3))
+  IF EXISTS(SELECT * FROM @URLs WHERE URLType = 'S3') AND NOT (@Version >= 16 AND @EngineEdition IN(2, 3, 4))
   BEGIN
     INSERT INTO @Errors ([Message], Severity, [State])
     VALUES('Backup to S3-compatible storage is not supported in this version and edition of SQL Server. See https://ola.hallengren.com/sql-server-backup.html#URL', 16, 1)
@@ -2179,6 +2179,12 @@ BEGIN
   BEGIN
     INSERT INTO @Errors ([Message], Severity, [State])
     VALUES('The value for the parameter @Credential is not supported. The credential does not exist. See https://ola.hallengren.com/sql-server-backup.html#Credential', 16, 1)
+  END
+
+  IF @URL IS NOT NULL AND @Credential IS NOT NULL AND EXISTS(SELECT * FROM @URLs WHERE Mirror = 0 AND URLType = 'AzureBlobStorage') AND @HostPlatform = 'Linux'
+  BEGIN
+    INSERT INTO @Errors ([Message], Severity, [State])
+    VALUES('The value for the parameter @Credential is not supported. Backup to URL with page blobs is not supported on Linux. See https://ola.hallengren.com/sql-server-backup.html#Credential', 16, 1)
   END
 
   ----------------------------------------------------------------------------------------------------
