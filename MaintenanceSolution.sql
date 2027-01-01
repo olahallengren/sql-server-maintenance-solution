@@ -10,7 +10,7 @@ License: https://ola.hallengren.com/license.html
 
 GitHub: https://github.com/olahallengren/sql-server-maintenance-solution
 
-Version: 2027-01-01 22:46:51
+Version: 2027-01-01 23:42:04
 
 You can contact me by e-mail at ola@hallengren.com.
 
@@ -133,7 +133,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2027-01-01 22:46:51                                                               //--
+  --// Version: 2027-01-01 23:42:04                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -494,7 +494,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2027-01-01 22:46:51                                                               //--
+  --// Version: 2027-01-01 23:42:04                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -3819,14 +3819,15 @@ BEGIN
     INNER JOIN sys.databases databases ON database_mirroring.database_id = databases.database_id
     WHERE databases.[name] = @CurrentDatabaseName
 
+    IF EXISTS (SELECT * FROM msdb.dbo.log_shipping_secondary_databases WHERE secondary_database = @CurrentDatabaseName)
+    AND (@CurrentDatabaseState = 'RESTORING' OR @CurrentInStandby = 1 OR NOT EXISTS (SELECT * FROM msdb.dbo.log_shipping_primary_databases WHERE primary_database = @CurrentDatabaseName))
+    BEGIN
+      SET @CurrentLogShippingRole = 'SECONDARY'
+    END
+    ELSE
     IF EXISTS (SELECT * FROM msdb.dbo.log_shipping_primary_databases WHERE primary_database = @CurrentDatabaseName)
     BEGIN
       SET @CurrentLogShippingRole = 'PRIMARY'
-    END
-    ELSE
-    IF EXISTS (SELECT * FROM msdb.dbo.log_shipping_secondary_databases WHERE secondary_database = @CurrentDatabaseName)
-    BEGIN
-      SET @CurrentLogShippingRole = 'SECONDARY'
     END
 
     IF @CurrentAvailabilityGroup IS NOT NULL
@@ -5454,7 +5455,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2027-01-01 22:46:51                                                               //--
+  --// Version: 2027-01-01 23:42:04                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -7633,7 +7634,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2027-01-01 22:46:51                                                               //--
+  --// Version: 2027-01-01 23:42:04                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
