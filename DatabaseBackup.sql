@@ -95,7 +95,7 @@ BEGIN
   --// Source:  https://ola.hallengren.com                                                        //--
   --// License: https://ola.hallengren.com/license.html                                           //--
   --// GitHub:  https://github.com/olahallengren/sql-server-maintenance-solution                  //--
-  --// Version: 2027-01-01 15:09:35                                                               //--
+  --// Version: 2027-01-01 22:17:43                                                               //--
   ----------------------------------------------------------------------------------------------------
 
   SET NOCOUNT ON
@@ -690,12 +690,25 @@ BEGIN
     SELECT [name] AS AvailabilityGroupName
     FROM @availability_groups
 
-    INSERT INTO @tmpDatabasesAvailabilityGroups (DatabaseName, AvailabilityGroupName)
-    SELECT databases.name,
-           availability_groups.name
-    FROM sys.databases databases
-    INNER JOIN @availability_replicas availability_replicas ON databases.replica_id = availability_replicas.replica_id
-    INNER JOIN @availability_groups availability_groups ON availability_replicas.group_id = availability_groups.group_id
+    IF @ContainedAvailabilityGroupListenerConnection = 1
+    BEGIN
+      INSERT INTO @tmpDatabasesAvailabilityGroups (DatabaseName, AvailabilityGroupName)
+      SELECT databases.name,
+             availability_groups.name
+      FROM sys.databases databases
+      CROSS JOIN @availability_groups availability_groups
+      WHERE availability_groups.group_id = @ContainedAvailabilityGroupID
+      AND databases.name <> 'tempdb'
+    END
+    ELSE
+    BEGIN
+      INSERT INTO @tmpDatabasesAvailabilityGroups (DatabaseName, AvailabilityGroupName)
+      SELECT databases.name,
+             availability_groups.name
+      FROM sys.databases databases
+      INNER JOIN @availability_replicas availability_replicas ON databases.replica_id = availability_replicas.replica_id
+      INNER JOIN @availability_groups availability_groups ON availability_replicas.group_id = availability_groups.group_id
+    END
   END
 
   INSERT INTO @tmpDatabases (DatabaseName, DatabaseNameFS, DatabaseType, AvailabilityGroup)
@@ -3271,6 +3284,7 @@ BEGIN
       IF @CurrentAvailabilityGroup IS NOT NULL
       BEGIN
         SELECT @CurrentIsSeeding = CASE WHEN EXISTS (SELECT * FROM sys.dm_hadr_physical_seeding_stats dm_hadr_physical_seeding_stats WHERE dm_hadr_physical_seeding_stats.local_database_name = @CurrentDatabaseName AND dm_hadr_physical_seeding_stats.role_desc IN('Source','Forwarder') AND dm_hadr_physical_seeding_stats.end_time_utc IS NULL) THEN 1 ELSE 0 END
+        OPTION (RECOMPILE)
       END
 
       IF @CurrentAvailabilityGroup IS NOT NULL
