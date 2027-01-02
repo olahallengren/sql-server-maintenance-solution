@@ -1,0 +1,213 @@
+name: Test scripts on Azure SQL Database
+
+# Installs MaintenanceSolutionAzureSQLDatabase.sql in a database in Azure SQL Database, with a case-insensitive and a case-sensitive database collation.
+# The test runs for a pull request to main, when MaintenanceSolutionAzureSQLDatabase.sql or this workflow file is changed. It does not run again after the merge.
+# Azure SQL Database runs in the container image that Microsoft publishes for development and testing. The image is in preview, and it is not the Azure SQL Database service.
+# The server has its default collation. In the service, the server collation cannot be set or changed, so the collations are set for the database.
+# A database has two collations: the database collation, for the data, and the catalog collation, for the names of the objects in the database.
+# The case-sensitive database is tested with both catalog collations: the default, which is case-insensitive, and DATABASE_DEFAULT, where the names of the objects are case-sensitive as well.
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:                        # only when one of these files is changed
+      - MaintenanceSolutionAzureSQLDatabase.sql
+      - .github/workflows/test-scripts-on-azure-sql-database.yml
+  workflow_dispatch:              # adds a manual "Run workflow" button, handy for testing
+
+permissions:
+  contents: read         # the workflow only reads the repository
+
+jobs:
+  install:
+    # The name starts with Azure SQL Database, so that the jobs have other names than the jobs in test-scripts-on-linux.yml and test-scripts-on-windows.yml.
+    name: Azure SQL Database, ${{ matrix.database.collation }}, catalog collation ${{ matrix.database.catalog_collation }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15           # stops a job that hangs
+    strategy:
+      fail-fast: false            # every combination runs to the end, so one failure does not hide another
+      matrix:
+        database:
+          - { collation: SQL_Latin1_General_CP1_CI_AS, catalog_collation: SQL_Latin1_General_CP1_CI_AS }
+          - { collation: SQL_Latin1_General_CP1_CS_AS, catalog_collation: SQL_Latin1_General_CP1_CI_AS }
+          - { collation: SQL_Latin1_General_CP1_CS_AS, catalog_collation: DATABASE_DEFAULT }
+    env:
+      IMAGE: mcr.microsoft.com/mssql/azure-sql-db-server:latest   # the latest version of the image
+      DATABASE: MaintenanceSolutionTest                           # the database that the script is installed in
+      COLLATION: ${{ matrix.database.collation }}
+      CATALOG_COLLATION: ${{ matrix.database.catalog_collation }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+
+      - name: Start Azure SQL Database
+        run: |
+          set -euo pipefail
+
+          # A helper, so that the steps can run "container-sqlcmd -Q <query>" and "container-sqlcmd -i <file>".
+          # It runs the sqlcmd that is included in the image, inside the container, as sa.
+          # Without -d <database> the connection is to the database master. USE is not supported in Azure SQL Database, so the database is selected with -d.
+          # -C trusts the self-signed certificate of the container. -b makes sqlcmd stop and return an error code when a command fails.
+          cat > "$RUNNER_TEMP/container-sqlcmd" << 'EOF'
+          #!/bin/bash
+          exec docker exec sqldatabase bash -c '
+            exec /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -C -b "$@"
+          ' sqlcmd "$@"
+          EOF
+          chmod +x "$RUNNER_TEMP/container-sqlcmd"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          export PATH="$RUNNER_TEMP:$PATH"
+
+          # The server is ready when it accepts connections as sa, the database master is online, and it is Azure SQL Database.
+          # The list of databases can be empty for a moment during the start, so the check is that master is in the list, and not that no database is offline.
+          # EngineEdition is 5 in Azure SQL Database.
+          READY="IF NOT EXISTS (SELECT * FROM sys.databases WHERE name = 'master' AND state_desc = 'ONLINE') RAISERROR('The database master is not online yet.',16,1) ELSE IF CAST(SERVERPROPERTY('EngineEdition') AS int) <> 5 RAISERROR('The server is not Azure SQL Database.',16,1)"
+
+          # A check can hang, when the server accepts the connection and then does not answer the query, so the check has a time limit.
+          # -t 15 is the time limit for the query, and timeout 30 stops the check itself if it has not finished in 30 seconds.
+          is_ready () {
+            timeout 30 container-sqlcmd -l 5 -t 15 -Q "$READY" || return 1
+          }
+
+          # A database server in a container can occasionally fail during startup, so the start is tried up to 3 times.
+          for attempt in 1 2 3; do
+            echo "=== Start attempt $attempt of 3 ==="
+
+            # The sa password is random and only exists for this run.
+            # The container keeps it in its own environment, so no later step needs to know it.
+            SA_PASSWORD="Aa1-$(openssl rand -hex 16)"
+            echo "::add-mask::$SA_PASSWORD"
+
+            # ACCEPT_EULA=Y accepts the license terms of the image.
+            # MSSQL_COLLATION is not set, so the server has its default collation.
+            docker run --detach --name sqldatabase \
+              --env ACCEPT_EULA=Y \
+              --env MSSQL_SA_PASSWORD="$SA_PASSWORD" \
+              "$IMAGE"
+
+            # SECONDS is the number of seconds since this step started.
+            DEADLINE=$((SECONDS + 180))
+            while [ "$SECONDS" -lt "$DEADLINE" ]; do
+              if is_ready > /dev/null 2>&1; then
+                echo "Azure SQL Database is ready."
+                exit 0
+              fi
+              if [ "$(docker inspect --format '{{.State.Running}}' sqldatabase)" != "true" ]; then
+                echo "The container has stopped."
+                break
+              fi
+              sleep 2
+            done
+
+            echo "Azure SQL Database did not start. The last check returned:"
+            is_ready || true
+
+            # The container of the last attempt is kept, so that its error log is shown by the last step.
+            if [ "$attempt" -lt 3 ]; then
+              echo "The end of the error log:"
+              docker logs --tail 40 sqldatabase || true
+              docker rm --force sqldatabase > /dev/null
+            fi
+          done
+
+          echo "Azure SQL Database could not be started."
+          exit 1
+
+      - name: Show the version and the server collation
+        run: |
+          set -euo pipefail
+
+          # The image is selected with the tag latest, so the version of the image is shown as well. It is in a label of the image.
+          echo "Image version: $(docker inspect --format '{{ index .Config.Labels "com.microsoft.version" }}' sqldatabase)"
+          container-sqlcmd -W -h -1 -Q "SET NOCOUNT ON; SELECT @@VERSION; SELECT 'Server collation: ' + CAST(SERVERPROPERTY('Collation') AS nvarchar(128))"
+
+      - name: Create the database, and check its collations
+        run: |
+          set -euo pipefail
+
+          container-sqlcmd -Q "CREATE DATABASE [$DATABASE] COLLATE $COLLATION WITH CATALOG_COLLATION = $CATALOG_COLLATION"
+
+          container-sqlcmd -W -h -1 -Q "SET NOCOUNT ON; SELECT 'Database collation: ' + collation_name + ', catalog collation: ' + catalog_collation_type_desc FROM sys.databases WHERE name = '$DATABASE'"
+
+          # This confirms that the database is online, and that the two collations were applied and not silently ignored.
+          container-sqlcmd -Q "IF NOT EXISTS (SELECT * FROM sys.databases WHERE name = '$DATABASE' AND state_desc = 'ONLINE') RAISERROR('The database $DATABASE is not online.',16,1)"
+          container-sqlcmd -Q "IF NOT EXISTS (SELECT * FROM sys.databases WHERE name = '$DATABASE' AND collation_name = '$COLLATION') RAISERROR('The database collation is not $COLLATION.',16,1)"
+          container-sqlcmd -Q "IF NOT EXISTS (SELECT * FROM sys.databases WHERE name = '$DATABASE' AND catalog_collation_type_desc = '$CATALOG_COLLATION') RAISERROR('The catalog collation is not $CATALOG_COLLATION.',16,1)"
+
+      - name: Install MaintenanceSolutionAzureSQLDatabase.sql
+        run: |
+          set -euo pipefail
+
+          # The script creates the objects in the database that it is run in.
+          docker cp MaintenanceSolutionAzureSQLDatabase.sql sqldatabase:/tmp/MaintenanceSolutionAzureSQLDatabase.sql
+          container-sqlcmd -d "$DATABASE" -i /tmp/MaintenanceSolutionAzureSQLDatabase.sql
+          echo "MaintenanceSolutionAzureSQLDatabase.sql was installed without errors."
+
+      - name: Check that the objects were created
+        run: |
+          set -euo pipefail
+
+          # The checks are in a helper, so that they can run again after the second installation.
+          cat > "$RUNNER_TEMP/check-objects" << 'EOF'
+          #!/bin/bash
+          set -euo pipefail
+
+          container-sqlcmd -d "$DATABASE" -W -Q "SET NOCOUNT ON; SELECT name AS [Object], type_desc AS [Type] FROM sys.objects WHERE name IN ('CommandLog', 'CommandExecute', 'DatabaseIntegrityCheck', 'IndexOptimize') ORDER BY name"
+
+          # Every object is checked on its own, so that the log shows each object, and every object that is missing.
+          # Each line has the name of the object and its type. U is a table, and P is a stored procedure.
+          # DatabaseBackup is not in the list, because there is no DatabaseBackup for Azure SQL Database.
+          # There are no jobs to check either: Azure SQL Database has no SQL Server Agent, and the script does not create any jobs.
+          OBJECTS=(
+            "CommandLog U"
+            "CommandExecute P"
+            "DatabaseIntegrityCheck P"
+            "IndexOptimize P"
+          )
+          MISSING=0
+          for OBJECT in "${OBJECTS[@]}"; do
+            NAME="${OBJECT% *}"    # the part before the space
+            TYPE="${OBJECT#* }"    # the part after the space
+            if container-sqlcmd -d "$DATABASE" -Q "IF NOT EXISTS (SELECT * FROM sys.objects WHERE name = '$NAME' AND type = '$TYPE') RAISERROR('The object $NAME was not created.',16,1)"; then
+              echo "OK   $NAME"
+            else
+              MISSING=1
+            fi
+          done
+          if [ "$MISSING" -ne 0 ]; then
+            echo "One or more of the objects were not created."
+            exit 1
+          fi
+          EOF
+          chmod +x "$RUNNER_TEMP/check-objects"
+
+          check-objects
+
+      - name: Install MaintenanceSolutionAzureSQLDatabase.sql a second time
+        run: |
+          set -euo pipefail
+
+          # Most installations are in a database that already has an earlier version, so the script must also work when the objects exist.
+          # The object_id of the CommandLog table is read before and after. It must be the same:
+          # the CommandLog table, with the history in it, is kept and not created again.
+          STATE="SET NOCOUNT ON; SELECT 'object_id of CommandLog: ' + ISNULL(CAST(OBJECT_ID('dbo.CommandLog') AS varchar(20)), 'None')"
+          BEFORE=$(container-sqlcmd -d "$DATABASE" -W -h -1 -Q "$STATE" | tr -d '\r')
+          echo "Before: $BEFORE"
+
+          container-sqlcmd -d "$DATABASE" -i /tmp/MaintenanceSolutionAzureSQLDatabase.sql
+          echo "MaintenanceSolutionAzureSQLDatabase.sql was installed a second time without errors."
+
+          AFTER=$(container-sqlcmd -d "$DATABASE" -W -h -1 -Q "$STATE" | tr -d '\r')
+          echo "After:  $AFTER"
+          if [ "$AFTER" != "$BEFORE" ]; then
+            echo "The second installation created the CommandLog table again."
+            exit 1
+          fi
+
+      - name: Check the objects after the second installation
+        run: check-objects
+
+      - name: Show the error log
+        if: failure()             # only when one of the steps above has failed, to help find the reason
+        run: docker logs sqldatabase || true
