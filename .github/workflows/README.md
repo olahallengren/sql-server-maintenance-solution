@@ -21,15 +21,16 @@ When a new kind of file or a new folder is added on purpose, the list in `check-
 
 ## Test workflows
 
-The test workflows install and run real software on the runner. The two script tests run for a pull request and do not run again after the merge. Test website runs again on main after every merge.
+The test workflows install and run real software on the runner. The three script tests run for a pull request and do not run again after the merge. Test website runs again on main after every merge.
 
 | Workflow | File | Runs | What it does | Required |
 |---|---|---|---|---|
 | Test scripts on Linux | `test-scripts-on-linux.yml` | Pull requests to main that change MaintenanceSolution.sql or the workflow file | Installs MaintenanceSolution.sql on SQL Server in the container images that Microsoft publishes, and checks that the objects and the jobs were created. Then it installs the script a second time, and checks that the objects and the jobs are the same as before. 18 jobs. | No |
 | Test scripts on Windows | `test-scripts-on-windows.yml` | Pull requests to main that change MaintenanceSolution.sql or the workflow file | The same test on Windows Server 2025. Each job checks the disk sector sizes, downloads the setup media and the latest update, installs SQL Server, and then installs and checks the scripts, also a second time. 18 jobs. | No |
+| Test scripts on Azure SQL Database | `test-scripts-on-azure-sql-database.yml` | Pull requests to main that change MaintenanceSolutionAzureSQLDatabase.sql or the workflow file | Installs MaintenanceSolutionAzureSQLDatabase.sql in a database in the Azure SQL Database container image that Microsoft publishes, and checks that the objects were created. Then it installs the script a second time, and checks that the objects are the same as before. 3 jobs. | No |
 | Test website | `test-website.yml` | Every pull request to main, and every merge to main | One job, `website`. Checks that the files can be deployed, builds the website on an Apache web server on the runner, tests it, and checks the pages and the style sheet for valid HTML and CSS. Nothing is uploaded and the live site is not contacted. | Yes |
 
-The 18 jobs in the two script tests are 9 versions and editions, each with the server collations SQL_Latin1_General_CP1_CI_AS and SQL_Latin1_General_CP1_CS_AS:
+The 18 jobs in the script tests on Linux and on Windows are 9 versions and editions, each with the server collations SQL_Latin1_General_CP1_CI_AS and SQL_Latin1_General_CP1_CS_AS:
 
 | Version | Editions |
 |---|---|
@@ -38,7 +39,17 @@ The 18 jobs in the two script tests are 9 versions and editions, each with the s
 | SQL Server 2022 | Developer, Express |
 | SQL Server 2025 | Enterprise Developer, Standard Developer, Express |
 
-The two script tests check each object and each job by name. When a job is added, renamed or removed in `build/header-and-footer/Footer.sql`, the list of jobs in `test-scripts-on-linux.yml` and `test-scripts-on-windows.yml` has to be updated as well. Output File Cleanup is only in the Windows list, because that job is only created on Windows.
+The 3 jobs in the script test on Azure SQL Database are 3 databases. The server has its default collation, because the server collation cannot be set in Azure SQL Database. The container image is in preview, and it is not the Azure SQL Database service.
+
+| Database collation | Catalog collation |
+|---|---|
+| SQL_Latin1_General_CP1_CI_AS | SQL_Latin1_General_CP1_CI_AS |
+| SQL_Latin1_General_CP1_CS_AS | SQL_Latin1_General_CP1_CI_AS |
+| SQL_Latin1_General_CP1_CS_AS | DATABASE_DEFAULT |
+
+The catalog collation is the collation of the names of the objects in the database. SQL_Latin1_General_CP1_CI_AS is the default. With DATABASE_DEFAULT the names of the objects have the database collation, so they are case-sensitive in the third database.
+
+The script tests on Linux and on Windows check each object and each job by name. When a job is added, renamed or removed in `build/header-and-footer/Footer.sql`, the list of jobs in `test-scripts-on-linux.yml` and `test-scripts-on-windows.yml` has to be updated as well. Output File Cleanup is only in the Windows list, because that job is only created on Windows. The script test on Azure SQL Database checks each object by name. There are no jobs in Azure SQL Database.
 
 ## Workflows that run after a merge
 
@@ -63,14 +74,14 @@ The four deploy workflows work in the same way:
 
 | Change | On the pull request | After the merge |
 |---|---|---|
-| DatabaseBackup.sql, DatabaseIntegrityCheck.sql, IndexOptimize.sql, CommandExecute.sql or another of the separate scripts, together with MaintenanceSolution.sql (a change to a script, or a release) | Check scripts, Check files, Check coding standards in scripts, Check documentation, Test scripts on Linux, Test scripts on Windows, Test website | Check scripts, Check files, Check documentation, Test website, Create tag from version header, Deploy scripts to website |
+| DatabaseBackup.sql, DatabaseIntegrityCheck.sql, IndexOptimize.sql, CommandExecute.sql or another of the separate scripts, together with MaintenanceSolution.sql (a change to a script, or a release) | Check scripts, Check files, Check coding standards in scripts, Check documentation, Test scripts on Linux, Test scripts on Windows, Test scripts on Azure SQL Database, Test website | Check scripts, Check files, Check documentation, Test website, Create tag from version header, Deploy scripts to website |
 | The website folder only | Check scripts, Check files, Check documentation, Test website | Check scripts, Check files, Check documentation, Test website, Deploy pages to website |
 | The misc folder only | Check scripts, Check files, Check documentation, Test website | Check scripts, Check files, Check documentation, Test website, Deploy misc scripts to website |
 | The docs folder only | Check scripts, Check files, Check documentation, Test website | Check scripts, Check files, Check documentation, Test website |
 | A workflow file only | Check scripts, Check files, Check documentation, Test website, and the workflow itself when it is a check or a test workflow | Check scripts, Check files, Check documentation, Test website |
 | Any other file | Check scripts, Check files, Check documentation, Test website | Check scripts, Check files, Check documentation, Test website |
 
-A change to one of the separate scripts always changes MaintenanceSolution.sql as well, because the `installers` job in Check scripts requires MaintenanceSolution.sql to be the header, the separate scripts and the footer. That is why the workflows only look for a change to MaintenanceSolution.sql.
+A change to one of the separate scripts always changes MaintenanceSolution.sql as well, because the `installers` job in Check scripts requires MaintenanceSolution.sql to be the header, the separate scripts and the footer. That is why the workflows only look for a change to MaintenanceSolution.sql. Test scripts on Azure SQL Database looks for a change to MaintenanceSolutionAzureSQLDatabase.sql, the script that it installs. That script changes together with MaintenanceSolution.sql, because the `versions` job in Check scripts requires every script to have the same version timestamp.
 
 Check scripts, Check files, Check documentation and Test website run for every pull request, because they are required checks. They also run on main after every merge.
 
